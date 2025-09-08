@@ -1,16 +1,16 @@
+import {
+  accountInsertSchema,
+  accountSelectSchema,
+  auditLogSelectSchema,
+  profileInsertSchema,
+  profileSelectSchema,
+  workspaceInsertSchema,
+  workspaceMembershipInsertSchema,
+  workspaceMembershipSelectSchema,
+  workspaceSelectSchema
+} from "@/schema.ts";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
-import {
-  accountSelectSchema,
-  accountInsertSchema,
-  workspaceSelectSchema,
-  workspaceInsertSchema,
-  profileSelectSchema,
-  profileInsertSchema,
-  workspaceMembershipSelectSchema,
-  workspaceMembershipInsertSchema,
-  auditLogSelectSchema
-} from "@/schema.ts";
 
 // Extend Zod with OpenAPI functionality
 extendZodWithOpenApi(z);
@@ -20,7 +20,6 @@ extendZodWithOpenApi(z);
 // We need to wrap them with z.object() to get the .openapi() method
 
 export const AccountSchema = z.object(accountSelectSchema.shape).openapi("Account");
-
 // Account creation (omit server-controlled fields)
 export const AccountCreateSchema = z
   .object(accountInsertSchema.shape)
@@ -215,8 +214,18 @@ export const MembershipResponseDataSchema = z
 // Authentication response data schemas
 export const AuthTokenDataSchema = z
   .object({
-    token: z.string().describe("JWT access token"),
-    account: AccountSchema
+    session: z
+      .object({
+        access_token: z.string()
+      })
+      .describe("Supabase session object"),
+    user: z
+      .object({
+        id: z.uuid(),
+        email: z.email().nullable(),
+        phone: z.string().nullable()
+      })
+      .describe("Supabase user object")
   })
   .openapi("AuthTokenData");
 
