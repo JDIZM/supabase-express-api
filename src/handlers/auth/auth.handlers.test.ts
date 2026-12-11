@@ -30,3 +30,33 @@ it.fails(
     expect(retry.status).toBe(200)
   }
 )
+
+it('given Supabase returns its full sign-in result, when a user logs in, then only the tokens, expiry and user id and email are returned', async () => {
+  const app = await buildApp()
+  const { supabase } = await import('@/services/supabase.ts')
+  const user = { id: randomUUID(), email: 'login@example.com', app_metadata: { provider: 'email' } }
+  supabase.auth.signInWithPassword = vi.fn(async () => ({
+    data: {
+      user,
+      session: {
+        access_token: 'a',
+        refresh_token: 'r',
+        expires_in: 3600,
+        provider_token: 'p',
+        user,
+      },
+    },
+    error: null,
+  })) as never
+
+  const res = await request(app)
+    .post('/login')
+    .send({ email: user.email, password: 'password123!' })
+
+  expect(res.body.data).toEqual({
+    accessToken: 'a',
+    refreshToken: 'r',
+    expiresIn: 3600,
+    user: { id: user.id, email: user.email },
+  })
+})

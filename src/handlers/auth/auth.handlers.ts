@@ -1,4 +1,8 @@
-import { LoginRequestSchema, SignupRequestSchema } from '@/docs/openapi-schemas.ts'
+import {
+  AuthTokenDataSchema,
+  LoginRequestSchema,
+  SignupRequestSchema,
+} from '@/docs/openapi-schemas.ts'
 import { createDbAccount } from '@/handlers/accounts/accounts.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
@@ -7,6 +11,7 @@ import { asyncHandler } from '@/helpers/request.ts'
 import { supabase } from '@/services/supabase.ts'
 import type { User } from '@supabase/supabase-js'
 import type { NextFunction, Request, Response } from 'express'
+import type { z } from 'zod'
 
 export const signUpWithSupabase = async (
   email: string,
@@ -91,9 +96,15 @@ export const signInWithPassword = asyncHandler(
         return
       }
 
-      const response = apiResponse.success<typeof data>(
+      // Never send the raw Supabase result: only the fields a client needs.
+      const response = apiResponse.success<z.infer<typeof AuthTokenDataSchema>>(
         HttpStatusCode.OK,
-        data,
+        {
+          accessToken: data.session.access_token,
+          refreshToken: data.session.refresh_token,
+          expiresIn: data.session.expires_in,
+          user: { id: data.user.id, email: data.user.email },
+        },
         'Sign in successful'
       )
 

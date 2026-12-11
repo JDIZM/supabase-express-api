@@ -239,8 +239,10 @@ export const MembershipResponseDataSchema = z
 // Authentication response data schemas
 export const AuthTokenDataSchema = z
   .object({
-    token: z.string().describe('JWT access token'),
-    account: AccountSchema,
+    accessToken: z.string().describe('JWT access token'),
+    refreshToken: z.string(),
+    expiresIn: z.number().describe('Seconds until the access token expires'),
+    user: z.object({ id: z.uuid(), email: z.email().optional() }),
   })
   .openapi('AuthTokenData')
 
