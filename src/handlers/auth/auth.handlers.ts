@@ -8,7 +8,7 @@ import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { logger } from '@/helpers/logger.ts'
 import { asyncHandler } from '@/helpers/request.ts'
-import { supabase } from '@/services/supabase.ts'
+import { getSupabaseAdmin, supabase } from '@/services/supabase.ts'
 import type { User } from '@supabase/supabase-js'
 import type { NextFunction, Request, Response } from 'express'
 import type { z } from 'zod'
@@ -57,7 +57,28 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
   }
 
   // Let Supabase provide us the UUID for the account.
-  const dbAccountId = await createDbAccount({ email, fullName, phone, uuid: user.id })
+  let dbAccountId: string
+  try {
+    dbAccountId = await createDbAccount({ email, fullName, phone, uuid: user.id })
+  } catch (err) {
+    // A unique violation (23505) means an accounts row already exists, so this request did not
+    // create the user: never delete it. Otherwise the user has no account and could not sign up
+    // again, so remove it and let a retry start clean.
+    // shortcut: a stale accounts row with this email and no Supabase user still blocks signup,
+    // fix when account deletion is built.
+    if ((err as { cause?: { code?: string } }).cause?.code !== '23505') {
+      try {
+        const { error } = await getSupabaseAdmin().auth.admin.deleteUser(user.id)
+        if (error) throw error
+      } catch (cleanupError) {
+        logger.error(
+          { cleanupError, userId: user.id },
+          'Unable to delete the Supabase user after a failed account insert'
+        )
+      }
+    }
+    throw err
+  }
 
   const response = apiResponse.success<string>(
     HttpStatusCode.OK,
