@@ -37,10 +37,13 @@ export async function createAuditLog(
     const ipAddress = req ? getIpFromRequest(req) : context?.ipAddress
     const userAgent = req?.headers['user-agent'] || context?.userAgent
 
+    // Inside a transaction, the lookups must use it too: a separate connection cannot see its rows.
+    const database = tx || db
+
     // Get actor email if not provided
     let actorEmail = context?.actorEmail
     if (!actorEmail && data.actorId) {
-      const [actor] = await db
+      const [actor] = await database
         .select({ email: accounts.email })
         .from(accounts)
         .where(eq(accounts.uuid, data.actorId))
@@ -51,7 +54,7 @@ export async function createAuditLog(
     // Get target email if not provided
     let targetEmail = context?.targetEmail
     if (!targetEmail && data.targetId) {
-      const [target] = await db
+      const [target] = await database
         .select({ email: accounts.email })
         .from(accounts)
         .where(eq(accounts.uuid, data.targetId))
@@ -60,7 +63,6 @@ export async function createAuditLog(
     }
 
     // Create audit log entry
-    const database = tx || db
     await database.insert(auditLogs).values({
       action: data.action,
       entityType: data.entityType,

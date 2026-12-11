@@ -471,8 +471,8 @@ This project uses **RLS with deny-all policy** as defense-in-depth:
 
 **How it works:**
 
-- ✅ RLS enabled on all data tables with **no policies** (deny all)
-- ✅ API uses `DATABASE_URL` (Drizzle ORM) which bypasses RLS
+- ✅ RLS enabled on all data tables with **no policies** (deny all). `pnpm migrate` applies it: each table in `src/schema.ts` ends with `.enableRLS()`, and CI fails if a table does not have it
+- ✅ The API connects as `POSTGRES_USER` (Drizzle ORM). That role must own the tables (the role that ran `pnpm migrate`) or have `BYPASSRLS`, so RLS does not filter it. Any other role sees no rows
 - ✅ Auth endpoints (`/auth/v1/*`) are not affected by RLS
 - ✅ If publishable key leaks, direct data queries return empty results
 

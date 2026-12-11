@@ -39,7 +39,7 @@ export const accounts = pgTable('accounts', {
   status: text('status', { enum: ['active', 'inactive', 'suspended'] })
     .default('active')
     .notNull(),
-})
+}).enableRLS()
 
 export const accountRelations = relations(accounts, ({ many }) => ({
   workspaces: many(workspaceMemberships),
@@ -67,7 +67,7 @@ export const workspaces = pgTable('workspaces', {
   description: text('description'),
   createdAt: timestamp('created_at', { precision: 6, withTimezone: true }).defaultNow(),
   accountId: uuid('account_id').notNull(),
-})
+}).enableRLS()
 
 export const workspaceRelations = relations(workspaces, ({ one, many }) => ({
   account: one(accounts, {
@@ -105,7 +105,7 @@ export const profiles = pgTable(
       table.accountId
     ),
   })
-)
+).enableRLS()
 
 export const profileRelations = relations(profiles, ({ one }) => ({
   account: one(accounts, {
@@ -140,7 +140,7 @@ export const workspaceMemberships = pgTable(
     accountIdIdx: index('memberships_account_id_idx').on(table.accountId),
     workspaceIdIdx: index('memberships_workspace_id_idx').on(table.workspaceId),
   })
-)
+).enableRLS()
 
 export const workspaceMembershipsRelations = relations(workspaceMemberships, ({ one }) => ({
   workspace: one(workspaces, {
@@ -185,7 +185,7 @@ export const auditLogs = pgTable(
     createdAtIdx: index('audit_logs_created_at_idx').on(table.createdAt),
     workspaceIdIdx: index('audit_logs_workspace_id_idx').on(table.workspaceId),
   })
-)
+).enableRLS()
 
 export const auditLogRelations = relations(auditLogs, ({ one }) => ({
   actor: one(accounts, {
