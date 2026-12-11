@@ -1,11 +1,11 @@
-import { supabase } from "@/services/supabase.ts";
-import type { NextFunction, Request, Response } from "express";
-import { logger, gatewayResponse } from "@/helpers/index.ts";
-import { createDbAccount } from "@/handlers/accounts/accounts.methods.ts";
-import type { User } from "@supabase/supabase-js";
-import { asyncHandler } from "@/helpers/request.ts";
 import { LoginRequestSchema, SignupRequestSchema } from "@/docs/openapi-schemas.ts";
+import { createDbAccount } from "@/handlers/accounts/accounts.methods.ts";
 import { HttpErrors, handleHttpError } from "@/helpers/HttpError.ts";
+import { gatewayResponse, logger } from "@/helpers/index.ts";
+import { asyncHandler } from "@/helpers/request.ts";
+import { supabase } from "@/services/supabase.ts";
+import type { User } from "@supabase/supabase-js";
+import type { NextFunction, Request, Response } from "express";
 
 export const signUpWithSupabase = async (email: string, password: string): Promise<User | Error> => {
   const { data, error } = await supabase.auth.signUp({
@@ -25,6 +25,7 @@ export const signUpWithSupabase = async (email: string, password: string): Promi
 
 export const signUp = asyncHandler(async (req: Request, res: Response): Promise<void> => {
   const validation = SignupRequestSchema.safeParse(req.body);
+  logger.info({ msg: "User signup attempt", body: req.body });
   if (!validation.success) {
     handleHttpError(
       HttpErrors.ValidationFailed(`Invalid request data: ${validation.error.message}`),
@@ -49,6 +50,10 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
 
   logger.info({ msg: `User signed up with id: ${user.id}` });
 
+  // FIXME Failed query: insert into "accounts" ("uuid", "full_name", "phone", "created_at", "email", "is_super_admin", "status") values ($1, $2, $3, default, $4, default, default) returning "uuid", "full_name", "phone", "created_at", "email", "is_super_admin", "status"
+  // params:
+  // TODO does drizzle handle the order of the params for us?
+  // TODO once you do a single insert with those params, it fails and then the user already exists.. whats the cause of the error?
   // Let Supabase provide us the UUID for the account.
   const dbAccountId = await createDbAccount({ email, fullName, phone, uuid: user.id });
 

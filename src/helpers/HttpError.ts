@@ -1,3 +1,4 @@
+// TODO we already have this for errors, we need typed successes too.
 export class HttpError extends Error {
   public readonly statusCode: number;
   public readonly code: string;

@@ -12,6 +12,8 @@ interface SuccessResponse<T> {
   message: string;
 }
 
+// TODO what about using the schema to enforce the return types and the gateway response function, also typing the status codes
+
 interface ReturnType<T> {
   error: (code: number, error: Error, message: string) => ErrorResponse;
   success: (code: number, data: T, message?: string) => SuccessResponse<T>;

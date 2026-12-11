@@ -29,6 +29,7 @@ export const getAuditLogs = asyncHandler(async (req: Request, res: Response): Pr
   });
 
   // TODO add zod validation for actions etc.
+  // TODO how do you do CTE's etc with drizzle?
 
   // Build conditions for filtering
   const conditions = [];
@@ -54,6 +55,7 @@ export const getAuditLogs = asyncHandler(async (req: Request, res: Response): Pr
     conditions.push(lte(auditLogs.createdAt, new Date(endDate)));
   }
 
+  // TODO is there not an easier way to get count?
   // Get total count
   const countQuery =
     conditions.length > 0
@@ -105,6 +107,7 @@ export const getAuditLogs = asyncHandler(async (req: Request, res: Response): Pr
 
   const auditLogsList = await query.orderBy(desc(auditLogs.createdAt)).limit(limit).offset(offset);
 
+  // TODO why is there not more solid consts for response types etc?
   const response = gatewayResponse().success(
     200,
     {
