@@ -191,7 +191,7 @@ registry.registerPath({
       content: {
         'application/json': {
           schema: SuccessResponseSchema.extend({
-            data: AuthTokenDataSchema,
+            data: z.string().describe('Confirmation message'),
           }),
         },
       },
