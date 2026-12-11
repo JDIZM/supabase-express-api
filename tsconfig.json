@@ -40,9 +40,8 @@
 
     // Directories
     "outDir": "./dist",
-    "baseUrl": "./",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["./src/*"]
     },
     "typeRoots": ["./src/types", "./node_modules/@types"]
   },
