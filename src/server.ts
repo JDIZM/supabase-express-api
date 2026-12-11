@@ -85,7 +85,7 @@ export const server = app.listen(config.port, () => {
 })
 
 // Graceful shutdown
-process.on('SIGTERM', () => {
+process.once('SIGTERM', () => {
   logger.debug('SIGTERM signal received: closing HTTP server')
   server.close(() => {
     logger.debug('HTTP server closed')
