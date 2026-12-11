@@ -4,7 +4,8 @@ import { config } from '../../config.ts'
 import { logger } from '@/helpers/index.ts'
 import * as schema from '../../schema.ts'
 
-const client = new pg.Client({
+// A pool, not one shared client: a transaction must hold its own connection.
+const pool = new pg.Pool({
   host: config.db_host,
   port: config.db_port,
   user: config.db_user,
@@ -12,8 +13,11 @@ const client = new pg.Client({
   database: config.db_name,
 })
 
-client
-  .connect()
+// Without a listener, an error on an idle connection (a database restart) ends the process.
+pool.on('error', (err) => logger.error({ err }, 'idle database connection error'))
+
+pool
+  .query('select 1')
   .then(() => {
     logger.info('connected to database')
   })
@@ -22,4 +26,4 @@ client
     process.exit(1)
   })
 
-export const db = drizzle(client, { schema })
+export const db = drizzle(pool, { schema })

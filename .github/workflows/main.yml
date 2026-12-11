@@ -56,6 +56,15 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
         run: pnpm migrate
 
+      # Every table must have row-level security on, so the Supabase Data API
+      # cannot read or write it directly. A new table without .enableRLS() fails here.
+      - name: Fail when a table has row-level security off
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: |
+          missing=$(psql "$DATABASE_URL" -Atc "select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity")
+          if [ -n "$missing" ]; then echo "Row-level security is off on: $missing"; exit 1; fi
+
   # Applying migrations to a REAL environment on merge (the Laravel-style
   # deploy step) lives here when there is an environment to apply them to.
   # The previous dev job pointed at a Supabase project that has since been

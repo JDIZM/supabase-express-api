@@ -13,6 +13,7 @@ import { errorHandler } from './middleware/errorHandler.ts'
 import { standardRateLimit } from './middleware/rateLimiter.ts'
 import { adminRoutes } from './routes/admin.ts'
 import { routes } from './routes/index.ts'
+import { db } from './services/db/drizzle.ts'
 
 import './services/sentry.ts' // Initialize Sentry if enabled.
 
@@ -88,5 +89,7 @@ process.on('SIGTERM', () => {
   logger.debug('SIGTERM signal received: closing HTTP server')
   server.close(() => {
     logger.debug('HTTP server closed')
+    // Open database connections keep the process alive after the server closes.
+    void db.$client.end()
   })
 })
