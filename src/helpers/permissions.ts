@@ -190,6 +190,7 @@ interface ExpressRoute {
 
 interface ExpressLayer {
   route?: ExpressRoute
+  handle?: unknown
 }
 
 interface ExpressAppWithRouter {
@@ -264,12 +265,16 @@ export function isExplicitlyPublicRoute(entry: ResourceWithMeta | undefined): bo
   return entry !== undefined && !entry.authenticated
 }
 
+// The only routes that may skip isAuthorized. The auth routes (/, /login, /signup) run through it
+// with a public permissions entry, so they are not listed here.
+const PUBLIC_PATHS: ReadonlySet<string> = new Set(['/health', '/docs', '/openapi.json'])
+
 /**
- * Find every (path, method) pair that is actually wired through the isAuthorized middleware —
- * ie. a real, registered business route — but has no matching permissions entry. Comparing two
- * hand-maintained lists (the old approach) can't catch a route registered with a literal string,
- * a method missing an entry, or drift between the two lists; reading the real router stack
- * checks intent against reality.
+ * Find every registered (path, method) pair that either skips the isAuthorized middleware without
+ * being on PUBLIC_PATHS, or goes through it with no matching permissions entry. A new route
+ * therefore cannot start out public by accident. Reading the real router stack checks intent
+ * against reality: it catches a route registered with a literal string, a method missing an
+ * entry, and drift between the routes and the map.
  */
 export function findRoutesMissingPermissions(
   app: ExpressAppWithRouter,
@@ -280,18 +285,26 @@ export function findRoutesMissingPermissions(
 
   for (const layer of stack) {
     const route = layer.route
+    // A Router mounted with app.use hides its routes from this walk: refuse it, never pass it.
+    if (!route && Array.isArray((layer.handle as { stack?: unknown } | undefined)?.stack)) {
+      offenders.push('a Router mounted with app.use (its routes cannot be checked)')
+    }
     if (!route) continue
 
     const isProtectedRoute = route.stack.some((routeLayer) =>
       isAuthorizationGuard(routeLayer.handle)
     )
-    if (!isProtectedRoute) continue
 
     const methods = new Set(
       route.stack.map((routeLayer) => routeLayer.method?.toUpperCase()).filter(Boolean)
     )
 
     for (const method of methods) {
+      if (!isProtectedRoute) {
+        if (!PUBLIC_PATHS.has(route.path)) offenders.push(`${method} ${route.path}`)
+        continue
+      }
+
       const entry = permissionsMap.get(route.path as Route)
       if (isExplicitlyPublicRoute(entry)) continue
 
@@ -309,9 +322,9 @@ export function findRoutesMissingPermissions(
 }
 
 /**
- * Fail app startup loudly, naming the specific offending (path, method) pairs, if any route
- * wired through isAuthorized has no matching permissions entry. Call this AFTER all routes are
- * registered (routes(app), adminRoutes(app), ...).
+ * Fail app startup loudly, naming the specific offending (path, method) pairs, if any route skips
+ * isAuthorized without being public, or has no matching permissions entry. Call this AFTER all
+ * routes are registered (routes(app), adminRoutes(app), ...).
  */
 export function assertAllRoutesHavePermissions(
   app: ExpressAppWithRouter,
@@ -321,7 +334,8 @@ export function assertAllRoutesHavePermissions(
 
   if (offenders.length > 0) {
     throw new Error(
-      `Routes registered without a matching permissions entry: ${offenders.join(', ')}`
+      'Routes registered without isAuthorized or without a matching permissions entry: ' +
+        offenders.join(', ')
     )
   }
 }

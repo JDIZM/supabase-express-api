@@ -1,6 +1,6 @@
 import { checkMembership } from '@/handlers/memberships/memberships.methods.ts'
 import { getProfileById } from '@/handlers/profiles/profiles.methods.ts'
-import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
+import { HttpErrors } from '@/helpers/Http.ts'
 import type { Route } from '@/helpers/index.ts'
 import { logger, permissions } from '@/helpers/index.ts'
 import { getSingleParam } from '@/helpers/request.ts'
@@ -263,7 +263,9 @@ export const isAuthorized = markAsAuthorizationGuard(
       res.status(response.code).json(response)
       return
     } catch (err) {
-      const response = apiResponse.error(err as Error, HttpStatusCode.FORBIDDEN)
+      // The error can be a failed query; its text goes to the log, never to the reply.
+      logger.error({ err, accountId: req.accountId }, 'isAuthorized: request denied')
+      const response = apiResponse.error(HttpErrors.Forbidden())
 
       res.status(response.code).json(response)
       return

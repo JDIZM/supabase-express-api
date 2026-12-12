@@ -35,12 +35,28 @@ describe('assertAllRoutesHavePermissions', () => {
     expect(offenders).toContain('GET /some/registered/route')
   })
 
-  it('does not report a route missing a permissions entry if it is not wired through isAuthorized', () => {
+  it('given /health without isAuthorized, when startup checks the routes, then it is not reported because it is on the public list', () => {
     const app = buildRouterApp([{ method: 'get', path: '/health', middleware: [otherMiddleware] }])
 
     const offenders = findRoutesMissingPermissions(app, permissions)
 
     expect(offenders).not.toContain('GET /health')
+  })
+
+  // A new route must not start out public because someone forgot the middleware.
+  it('given a route without isAuthorized that is not on the public list, when startup checks the routes, then it throws naming the route', () => {
+    const app = buildRouterApp([{ method: 'get', path: '/reports', middleware: [otherMiddleware] }])
+
+    expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(/GET \/reports/)
+  })
+
+  it('given a Router mounted with app.use, when startup checks the routes, then it throws', () => {
+    const app = express()
+    const router = express.Router()
+    router.get('/reports', (_req, res) => res.end())
+    app.use('/api', router)
+
+    expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(/Router mounted/)
   })
 
   it('does not report a method that has a real permissions entry', () => {
@@ -196,6 +212,13 @@ describe('the real application route set', () => {
     adminRoutes(app)
 
     expect(() => assertAllRoutesHavePermissions(app, permissions)).not.toThrow()
+  })
+
+  it('given the whole app with /health and the docs routes, when it is imported, then startup passes', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://startup-guard-test.supabase.co')
+    vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', 'not-used')
+
+    await expect(import('@/app.ts')).resolves.toBeDefined()
   })
 
   it('declares the public routes as public rather than as merely unlisted', () => {

@@ -13,20 +13,20 @@ export const stages = ['development', 'production', 'test'] as const
 
 export type Stage = (typeof stages)[number]
 
-export const ENV = process.env.NODE_ENV ?? 'development'
-
 export const getStage = (env: string): Stage => {
   if (!stages.includes(env as Stage)) {
-    throw new Error(`Invalid environment: ${env}`)
+    throw new Error(`NODE_ENV must be one of ${stages.join(', ')}, got: "${env}"`)
   }
   return env as Stage
 }
 
-export const STAGE = getStage(ENV)
+// Load .env before reading any variable, so NODE_ENV set only in .env still turns on the
+// production rules. dotenv never overrides a variable that is already set. `quiet` keeps its
+// banner out of the JSON log stream, which it now reaches in production too.
+dotenv.config({ quiet: true })
 
-if (STAGE !== 'production') {
-  dotenv.config()
-}
+// No default: an unset NODE_ENV would otherwise mean development, with Swagger on.
+export const STAGE = getStage(process.env.NODE_ENV ?? '')
 
 // Missing env vars arrive as `undefined`, which fails z.string()'s base type check before
 // .min(1, message) ever runs, so the custom "required" message never surfaces. Preprocessing
@@ -93,15 +93,21 @@ const configSchema = z.object({
     'SUPABASE_PUBLISHABLE_KEY is required. Get it from `supabase status` or your Supabase dashboard.'
   ),
   supabaseSecretKey: z.string().optional(),
-  // Query parameters hold personal data, so SQL logging is development-only. NODE_ENV is read
-  // here, after dotenv has loaded, because STAGE is fixed before .env is read.
+  // Query parameters hold personal data, so SQL logging is development-only.
   logSql: z
     .stringbool()
     .default(false)
-    .refine((on) => !on || ['development', 'test'].includes(process.env.NODE_ENV ?? ''), {
+    .refine((on) => !on || STAGE !== 'production', {
       message:
         'LOG_SQL is only allowed when NODE_ENV is development or test: query parameters contain personal data',
     }),
+  logLevel: z
+    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+    .default(STAGE === 'production' ? 'info' : 'debug'),
+  // Proxy hops in front of the app (eg. 1 behind one load balancer). Without it the rate limiter
+  // sees every client as the proxy's address. A hop count, not `true`: `true` trusts any
+  // X-Forwarded-For a client sends, so a client could pick its own rate-limit key.
+  trustProxy: z.coerce.number().int().min(0).default(0),
 })
 
 export const parseConfig = () => {
@@ -118,6 +124,8 @@ export const parseConfig = () => {
     supabasePublishableKey: process.env.SUPABASE_PUBLISHABLE_KEY,
     supabaseSecretKey: process.env.SUPABASE_SECRET_KEY,
     logSql: process.env.LOG_SQL || undefined,
+    logLevel: process.env.LOG_LEVEL || undefined,
+    trustProxy: process.env.TRUST_PROXY || undefined,
   }
 
   const result = configSchema.safeParse(rawConfig)
@@ -134,4 +142,6 @@ export const parseConfig = () => {
 }
 
 export const config = parseConfig()
+// The logger is created before .env loads, so its level is set here.
+logger.level = config.logLevel
 export type Config = typeof config

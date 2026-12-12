@@ -141,12 +141,73 @@ describe('parseConfig', () => {
     expect((await loggedErrors()).some((msg) => msg.includes('logSql'))).toBe(true)
   })
 
-  it('fails startup when LOG_SQL is on and NODE_ENV is not set anywhere', async () => {
+  // An unset NODE_ENV used to mean development: Swagger on, debug logs, LOG_SQL allowed.
+  it('given NODE_ENV is not set in the shell or in .env, when the config loads, then startup fails', async () => {
     delete process.env.NODE_ENV
-    Object.assign(process.env, { LOG_SQL: 'true', SUPABASE_PUBLISHABLE_KEY: 'key' })
+    Object.assign(process.env, { SUPABASE_PUBLISHABLE_KEY: 'key' })
+    vi.resetModules()
+
+    await expect(import('./config.ts')).rejects.toThrow('NODE_ENV must be one of')
+  })
+
+  it('given .env sets NODE_ENV=production and no POSTGRES_PASSWORD, when the config loads, then the production rule fails startup', async () => {
+    delete process.env.NODE_ENV
+    delete process.env.POSTGRES_PASSWORD
+    Object.assign(process.env, {
+      SUPABASE_URL: 'https://my-project.supabase.co',
+      SUPABASE_PUBLISHABLE_KEY: 'key',
+    })
+    dotenvConfig.mockImplementation(() => {
+      process.env.NODE_ENV = 'production'
+    })
     vi.resetModules()
 
     await expect(import('./config.ts')).rejects.toThrow('Configuration validation failed')
+    expect(
+      (await loggedErrors()).some((msg) => msg.includes('POSTGRES_PASSWORD is required'))
+    ).toBe(true)
+  })
+
+  it('given production and no LOG_LEVEL, when the config loads, then the log level is info', async () => {
+    Object.assign(process.env, REQUIRED_PROD_ENV)
+    delete process.env.LOG_LEVEL
+    vi.resetModules()
+
+    await import('./config.ts')
+    const { logger } = await import('@/helpers/logger.ts')
+
+    expect(logger.level).toBe('info')
+  })
+
+  it('given .env sets LOG_LEVEL, when the config loads, then the logger uses that level', async () => {
+    Object.assign(process.env, REQUIRED_PROD_ENV)
+    delete process.env.LOG_LEVEL
+    dotenvConfig.mockImplementation(() => {
+      process.env.LOG_LEVEL = 'warn'
+    })
+    vi.resetModules()
+
+    await import('./config.ts')
+    const { logger } = await import('@/helpers/logger.ts')
+
+    expect(logger.level).toBe('warn')
+  })
+
+  it('given no TRUST_PROXY, when the config loads, then no proxy is trusted', async () => {
+    Object.assign(process.env, REQUIRED_PROD_ENV)
+    delete process.env.TRUST_PROXY
+    vi.resetModules()
+
+    expect((await import('./config.ts')).config.trustProxy).toBe(0)
+  })
+
+  // `true` would trust any X-Forwarded-For a client sends, so only a hop count is accepted.
+  it('given TRUST_PROXY=true, when the config loads, then startup fails', async () => {
+    Object.assign(process.env, REQUIRED_PROD_ENV, { TRUST_PROXY: 'true' })
+    vi.resetModules()
+
+    await expect(import('./config.ts')).rejects.toThrow('Configuration validation failed')
+    expect((await loggedErrors()).some((msg) => msg.includes('trustProxy'))).toBe(true)
   })
 
   it.each([
