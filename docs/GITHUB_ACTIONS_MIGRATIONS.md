@@ -180,7 +180,7 @@ jobs:
 
 ### 3. Enhanced Deployment Workflows
 
-Update existing deployment workflows to include migration steps:
+Add migration steps to the deployment workflows you write (none exist today):
 
 #### For `main.yml` (Development Deployment)
 
@@ -210,7 +210,7 @@ deploy-dev:
         POSTGRES_DB: ${{ secrets.DEV_POSTGRES_DB }}
       run: npx drizzle-kit migrate
 
-    # Continue with existing deployment steps...
+    # Continue with your deployment steps...
     - name: Install doctl
       uses: digitalocean/action-doctl@v2
       with:
@@ -246,7 +246,7 @@ deploy-prod:
         POSTGRES_DB: ${{ secrets.PROD_POSTGRES_DB }}
       run: npx drizzle-kit migrate
 
-    # Continue with existing deployment steps...
+    # Continue with your deployment steps...
     - name: Install doctl
       uses: digitalocean/action-doctl@v2
       with:
@@ -434,11 +434,13 @@ If rollback migrations aren't possible:
 
 ### Current Deployment Flow
 
-1. **PR** → `pull-request.yml` (tests only)
-2. **Merge to main** → `main.yml` (test + deploy dev)
-3. **Release** → `release.yml` (test + deploy prod)
+1. **PR** → `pull-request.yml` (tests + `verify-migrations`)
+2. **Merge to main** → `main.yml` (tests + `verify-migrations`)
+3. **Release** → `release.yml` (tests only)
 
-### Enhanced Flow with Migrations
+No workflow deploys or migrates a real environment today.
+
+### Proposed Flow with Migrations
 
 1. **PR** → `pull-request.yml` (tests only)
 2. **Merge to main** → `main.yml` (test + **migrate dev** + deploy dev)

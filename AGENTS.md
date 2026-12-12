@@ -26,7 +26,7 @@ Zod for schema validation, Pino for structured logging. Workspace-scoped RBAC wi
 pnpm dev           # tsx watch + pino-pretty
 pnpm build         # pkgroll ESM bundle
 pnpm tsc:check     # strict typecheck, no emit
-pnpm lint          # eslint --max-warnings 0
+pnpm lint          # eslint --fix --max-warnings 0
 pnpm format        # prettier --write
 pnpm format:check  # prettier --check
 pnpm test          # vitest --run --coverage
@@ -99,7 +99,7 @@ Request IDs come from `x-request-id` (or generated via `randomUUID()`) in `pinoH
 
 ### Adding a dependency that ships install scripts
 
-Add it to `pnpm.onlyBuiltDependencies` in `package.json`. Do not disable the allowlist globally.
+Add it to `onlyBuiltDependencies` in `pnpm-workspace.yaml`. Do not disable the allowlist globally.
 
 ## Conventions & Gotchas
 

@@ -115,10 +115,8 @@ This template provides a robust foundation for building scalable APIs with:
 4. **Configure environment** (edit `.env`):
 
    ```bash
-   # Database - Option 1: Use DATABASE_URL (recommended for production)
-   DATABASE_URL=postgresql://postgres:your-password@localhost:5432/your-database
-
-   # Database - Option 2: Use individual parameters
+   # Database. The API reads these. `pnpm migrate` also accepts a single
+   # DATABASE_URL=postgresql://postgres:your-password@localhost:5432/your-database
    POSTGRES_HOST=localhost
    POSTGRES_USER=postgres
    POSTGRES_PASSWORD=your-password
@@ -463,26 +461,30 @@ Supabase puts in front of your database. A caller who has your publishable key c
 directly. RLS stops that caller from reading or writing rows.
 
 **What RLS does not protect: this API.** The API connects to Postgres as `POSTGRES_USER`. That
-role owns the tables (it is the role that ran `pnpm migrate`) or has `BYPASSRLS`, so RLS does
-not filter its queries. The API enforces tenancy in application code instead:
+role must own the tables or have `BYPASSRLS`, or RLS hides every row from it. (`pnpm migrate`
+prefers `DATABASE_URL`, so the role that creates the tables can differ from `POSTGRES_USER`.
+Check that they match.) The API enforces tenancy in application code instead:
 `src/middleware/isAuthorized.ts`, `src/helpers/permissions.ts` and the `WHERE` clauses in
 `src/handlers/`. A missing check there has no second layer below it.
 
 - `pnpm migrate` applies RLS. Each table in `src/schema.ts` ends with `.enableRLS()`, and CI
   fails if a table does not have it.
-- Any database role other than the owner sees no rows.
+- A role sees no rows unless it owns the table or has `BYPASSRLS`. On Supabase, `service_role`
+  has `BYPASSRLS`, and `SUPABASE_SECRET_KEY` acts as that role. It reads and writes every row.
+  Keep that key on the server and never ship it to a browser or app.
 - Auth endpoints (`/auth/v1/*`) are not affected by RLS.
 
-**If your project does not use the Data API, turn it off**, or do not expose the `public`
-schema to it. This API never uses the Data API, so for most projects that is the safer setting.
-Locally, the `[api]` section of `supabase/config.toml` controls this. For a hosted project, use the
-Data API settings in the Supabase dashboard.
+**If your project does not use the Data API, turn it off.** This API never uses it, so for most
+projects that is the safer setting. Locally, set `enabled = false` in the `[api]` section of
+`supabase/config.toml`. (Removing `public` from `schemas` there does not work: `public` is always
+included.) For a hosted project, turn the Data API off in the Supabase dashboard, or stop
+exposing the `public` schema to it.
 
 ### Supabase Keys
 
 | Variable | Purpose | Used By |
 |----------|---------|---------|
-| `DATABASE_URL` | Drizzle ORM data queries | API |
+| `POSTGRES_*` | Drizzle ORM data queries (`pnpm migrate` prefers `DATABASE_URL`) | API |
 | `SUPABASE_PUBLISHABLE_KEY` | Auth operations (getClaims, signIn) | API |
 | `SUPABASE_SECRET_KEY` | Admin operations (optional) | API |
 
@@ -653,13 +655,7 @@ For better schema management, use [Supabase branching](https://supabase.com/docs
 
 A docker image can be built and deployed to a [container registry](https://docs.digitalocean.com/products/container-registry/getting-started/quickstart/). We can configure DigitalOcean to deploy the image once the registry updates using their [App Platform](https://docs.digitalocean.com/products/app-platform/)
 
-No workflow in this repository deploys to DigitalOcean. If you write one, it will need these GitHub Actions secrets.
-
-### Environment variables for deployment
-
-- `DIGITALOCEAN_ACCESS_TOKEN` https://docs.digitalocean.com/reference/api/create-personal-access-token/
-- `REGISTRY_NAME` eg registry.digitalocean.com/my-container-registry
-- `IMAGE_NAME` the name of the image we are pushing to the repository eg `express-api` it will be tagged with the latest version and a github sha.
+No workflow in this repository deploys to DigitalOcean. Build the image from the `Dockerfile` and push it with your own pipeline.
 
 ### App level environment variables
 
@@ -667,11 +663,11 @@ For information on confguring the app level environment variables see [How to us
 
 - `NODE_ENV`: `production`
 - `APP_URL`: `https://api.example.com`
-- `DATABASE_URL`: `postgresql://postgres.<supabase-id>:password@<region>.pooler.supabase.com:5432/postgres`
 - `SUPABASE_URL`: `https://<supabase-id>.supabase.co`
 - `SUPABASE_PK`: `abcdefghijklm`
 
-Alternatively, you can use individual database parameters:
+The API reads the database settings below, not `DATABASE_URL`. Without `POSTGRES_PASSWORD` it
+fails at startup in production. `DATABASE_URL` is only for `pnpm migrate`.
 
 - `POSTGRES_HOST`: `<region>.pooler.supabase.com`
 - `POSTGRES_USER`: `postgres.<supabase-id>`
