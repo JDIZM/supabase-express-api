@@ -10,6 +10,7 @@ import {
   workspaceMembershipSelectSchema,
   workspaceMembershipInsertSchema,
   auditLogSelectSchema,
+  workspaceInvitationSelectSchema,
 } from '@/schema.ts'
 
 // Extend Zod with OpenAPI functionality
@@ -42,15 +43,26 @@ export const MembershipSchema = z
 
 // Custom schemas for API operations (not direct DB operations)
 // Use drizzle-zod as foundation but customize for API needs
-export const MemberCreateSchema = z
+export const InvitationCreateSchema = z
   .object({
-    email: z.email().describe('Email of existing account to add'),
+    email: z.email().describe('Email of the person to invite'),
     role: z
       .object(workspaceMembershipInsertSchema.shape)
-      .shape.role.describe('Role in the workspace'),
-    profileName: z.string().optional().describe('Profile name for the workspace'),
+      .shape.role.describe('Role in the workspace once they accept'),
   })
-  .openapi('MemberCreate')
+  .openapi('InvitationCreate')
+
+export const InvitationAcceptSchema = z
+  .object({
+    token: z.string().min(1).describe('The token returned when the invitation was created'),
+  })
+  .openapi('InvitationAccept')
+
+// What an admin sees: the token hash and internal ids stay out.
+export const InvitationSchema = z
+  .object(workspaceInvitationSelectSchema.shape)
+  .omit({ tokenHash: true, workspaceId: true, createdBy: true })
+  .openapi('Invitation')
 
 export const ProfileUpdateSchema = z
   .object(profileInsertSchema.shape)

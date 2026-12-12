@@ -1,15 +1,20 @@
-import { MemberCreateSchema, MemberRoleUpdateSchema } from '@/docs/openapi-schemas.ts'
-import { createDbProfile } from '@/handlers/profiles/profiles.methods.ts'
-import { assertActsAsOwner } from '@/handlers/workspaces/workspaces.methods.ts'
+import { MemberRoleUpdateSchema } from '@/docs/openapi-schemas.ts'
+import { assertActsAsOwner, lockWorkspace } from '@/handlers/workspaces/workspaces.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { asyncHandler, getSingleParam } from '@/helpers/request.ts'
-import { accounts, profiles, uuidSchema, workspaceMemberships, workspaces } from '@/schema.ts'
+import {
+  accounts,
+  profiles,
+  uuidSchema,
+  workspaceInvitations,
+  workspaceMemberships,
+} from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import type { DbTransaction } from '@/types/database.ts'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, or } from 'drizzle-orm'
 import type { Request, Response } from 'express'
-import { checkMembership, createMembership, isValidRole } from './memberships.methods.ts'
+import { isValidRole } from './memberships.methods.ts'
 
 /**
  * Lock the workspace row, then read the membership in that workspace. Membership changes in one
@@ -24,11 +29,7 @@ async function lockMembership(
   callerId: string | undefined,
   guardOwner: boolean
 ) {
-  const [workspace] = await tx
-    .select({ accountId: workspaces.accountId })
-    .from(workspaces)
-    .where(eq(workspaces.uuid, workspaceId))
-    .for('update')
+  const workspace = await lockWorkspace(tx, workspaceId)
 
   const [membership] = await tx
     .select()
@@ -44,7 +45,7 @@ async function lockMembership(
     throw HttpErrors.NotFound('Membership')
   }
 
-  if (guardOwner && membership.accountId === workspace?.accountId) {
+  if (guardOwner && membership.accountId === workspace.accountId) {
     await assertActsAsOwner(tx, workspace.accountId, callerId)
   }
 
@@ -61,18 +62,6 @@ async function assertNotLastAdmin(tx: DbTransaction, workspaceId: string): Promi
     throw HttpErrors.BadRequest('Cannot remove the last admin from the workspace')
   }
 }
-
-export const createMembershipHandler = asyncHandler(
-  async (req: Request, res: Response): Promise<void> => {
-    const { workspaceId, accountId, role } = req.body
-
-    const membership = await createMembership(workspaceId, accountId, role)
-
-    const response = apiResponse.success(HttpStatusCode.OK, membership, 'Membership created')
-
-    res.status(response.code).send(response)
-  }
-)
 
 /**
  * GET /workspaces/:id/members
@@ -127,99 +116,6 @@ export const getWorkspaceMembers = asyncHandler(
         memberCount: members.length,
       },
       'Workspace members retrieved successfully'
-    )
-
-    res.status(response.code).send(response)
-  }
-)
-
-/**
- * POST /workspaces/:id/members
- * Add a member to workspace (must be existing account)
- * Requires: Admin role in the workspace
- * Body: { email: string, role: "admin" | "user", profileName?: string }
- */
-export const addWorkspaceMember = asyncHandler(
-  async (req: Request, res: Response): Promise<void> => {
-    // See getWorkspaceMembers above: req.workspaceId is the resolved, isAuthorized-verified id.
-    const workspaceId = req.workspaceId
-
-    const validation = MemberCreateSchema.safeParse(req.body)
-    if (!validation.success) {
-      const response = apiResponse.error(
-        HttpErrors.ValidationFailed(`Invalid request data: ${validation.error.message}`)
-      )
-      res.status(response.code).send(response)
-      return
-    }
-
-    const { email, role, profileName } = validation.data
-
-    if (!workspaceId) {
-      const response = apiResponse.error(HttpErrors.MissingParameter('Workspace ID'))
-      res.status(response.code).send(response)
-      return
-    }
-
-    if (!email || !role) {
-      const response = apiResponse.error(HttpErrors.ValidationFailed('Email and role are required'))
-      res.status(response.code).send(response)
-      return
-    }
-
-    if (!isValidRole(role)) {
-      const response = apiResponse.error(
-        HttpErrors.ValidationFailed("Invalid role. Must be 'admin' or 'user'")
-      )
-      res.status(response.code).send(response)
-      return
-    }
-
-    const [account] = await db.select().from(accounts).where(eq(accounts.email, email)).limit(1)
-
-    if (!account) {
-      const response = apiResponse.error(HttpErrors.NotFound('Account'))
-      res.status(response.code).send(response)
-      return
-    }
-
-    const [isMember] = await checkMembership(account.uuid, workspaceId)
-
-    if (isMember) {
-      const response = apiResponse.error(
-        HttpErrors.Conflict('User is already a member of this workspace')
-      )
-      res.status(response.code).send(response)
-      return
-    }
-
-    // Create membership and profile in a transaction
-    const result = await db.transaction(async (tx) => {
-      const membership = await createMembership(workspaceId, account.uuid, role, tx)
-      const profile = await createDbProfile(
-        {
-          name: profileName || account.fullName || 'New Member',
-          accountId: account.uuid,
-          workspaceId: workspaceId,
-        },
-        tx
-      )
-
-      return { membership, profile }
-    })
-
-    const response = apiResponse.success(
-      HttpStatusCode.CREATED,
-      {
-        membership: result.membership,
-        profile: result.profile,
-        account: {
-          uuid: account.uuid,
-          fullName: account.fullName,
-          email: account.email,
-        },
-      },
-      `Added ${email} to workspace as ${role}`
     )
 
     res.status(response.code).send(response)
@@ -284,6 +180,18 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
 
     if (membership.role === 'admin' && role === 'user') {
       await assertNotLastAdmin(tx, workspaceId)
+
+      // An admin's pending invitations end with their admin role.
+      await tx
+        .update(workspaceInvitations)
+        .set({ status: 'cancelled' })
+        .where(
+          and(
+            eq(workspaceInvitations.workspaceId, workspaceId),
+            eq(workspaceInvitations.createdBy, membership.accountId),
+            eq(workspaceInvitations.status, 'pending')
+          )
+        )
     }
 
     const [updated] = await tx
@@ -350,6 +258,27 @@ export const removeMember = asyncHandler(async (req: Request, res: Response): Pr
 
     // Remove membership
     await tx.delete(workspaceMemberships).where(eq(workspaceMemberships.uuid, memberId))
+
+    // Cancel the pending invitations to the removed person, which would let them straight back
+    // in, and the ones they sent, which end with their access.
+    const [removed] = await tx
+      .select({ email: accounts.email })
+      .from(accounts)
+      .where(eq(accounts.uuid, membershipToRemove.accountId))
+
+    await tx
+      .update(workspaceInvitations)
+      .set({ status: 'cancelled' })
+      .where(
+        and(
+          eq(workspaceInvitations.workspaceId, workspaceId),
+          eq(workspaceInvitations.status, 'pending'),
+          or(
+            eq(workspaceInvitations.createdBy, membershipToRemove.accountId),
+            removed ? eq(workspaceInvitations.email, removed.email.toLowerCase()) : undefined
+          )
+        )
+      )
   })
 
   const response = apiResponse.success(

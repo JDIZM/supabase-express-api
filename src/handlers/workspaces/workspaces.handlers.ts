@@ -5,6 +5,7 @@ import {
   accounts,
   profileInsertSchema,
   profiles,
+  workspaceInvitations,
   workspaceMemberships,
   workspaces,
 } from '@/schema.ts'
@@ -13,7 +14,7 @@ import { and, eq } from 'drizzle-orm'
 import type { Request, Response } from 'express'
 import { createMembership } from '../memberships/memberships.methods.ts'
 import { createDbProfile } from '../profiles/profiles.methods.ts'
-import { assertActsAsOwner, createDbWorkspace } from './workspaces.methods.ts'
+import { assertActsAsOwner, createDbWorkspace, lockWorkspace } from './workspaces.methods.ts'
 
 /**
  * Creates a new workspace for the current account and
@@ -266,12 +267,6 @@ export const updateWorkspaceProfile = asyncHandler(
   }
 )
 
-export async function inviteMembers(_req: Request, res: Response): Promise<void> {
-  // TODO have to be existing users; it's just adding a user with a role.
-  // TODO check the person making the request has the correct permissions to add users and set roles.
-  res.status(200).send('inviteMembers')
-}
-
 /**
  * DELETE /workspaces/:id
  * Delete a workspace (owner or super admin only)
@@ -302,16 +297,7 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
 
   // Delete workspace and all related data in transaction
   await db.transaction(async (tx) => {
-    // Lock the workspace row first, in the same order as member changes, so the two cannot deadlock.
-    const [locked] = await tx
-      .select({ accountId: workspaces.accountId })
-      .from(workspaces)
-      .where(eq(workspaces.uuid, workspaceId))
-      .for('update')
-
-    if (!locked) {
-      throw HttpErrors.NotFound('Workspace')
-    }
+    const locked = await lockWorkspace(tx, workspaceId)
 
     await assertActsAsOwner(tx, locked.accountId, req.accountId)
 
@@ -320,6 +306,8 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
 
     // Delete all memberships
     await tx.delete(workspaceMemberships).where(eq(workspaceMemberships.workspaceId, workspaceId))
+
+    await tx.delete(workspaceInvitations).where(eq(workspaceInvitations.workspaceId, workspaceId))
 
     // Delete the workspace
     await tx.delete(workspaces).where(eq(workspaces.uuid, workspaceId))

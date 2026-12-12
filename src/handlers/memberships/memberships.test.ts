@@ -65,7 +65,7 @@ const memberEndpointsOnB = [
     send: (f: Fixture) => request(ctx.app).get(`/workspaces/${f.workspaceB}/members`),
   },
   {
-    name: 'POST members (add self)',
+    name: 'POST members (invite self)',
     send: (f: Fixture) =>
       request(ctx.app)
         .post(`/workspaces/${f.workspaceB}/members`)
@@ -97,21 +97,6 @@ describe('member endpoints: the owner request succeeds', () => {
     expect(res.body.data.members.map((m: { account: { uuid: string } }) => m.account.uuid)).toEqual(
       [f.adminA]
     )
-  })
-
-  it('given an admin of A, when adding an existing account by email, then it becomes a member', async () => {
-    const f = await twoWorkspaces()
-    const email = `${randomUUID()}@example.com`
-    const newcomer = await createAccount(ctx.db, { email })
-
-    const res = await request(ctx.app)
-      .post(`/workspaces/${f.workspaceA}/members`)
-      .set('Authorization', bearer(f.adminA))
-      .send({ email, role: 'user' })
-
-    expect(res.status).toBe(201)
-    const { memberships } = await rowsOf(f.workspaceA)
-    expect(memberships.find((m) => m.accountId === newcomer)?.role).toBe('user')
   })
 
   it('given an admin of A, when promoting a user of A, then the role changes', async () => {
@@ -240,25 +225,6 @@ describe('percent-encoded workspace path', () => {
       .set('Authorization', bearer(f.adminA))
 
     expect(res.status).toBe(200)
-  })
-})
-
-describe('add member by email', () => {
-  it('given a user (not admin) of A, when adding a member, then 403 and no membership is created', async () => {
-    const f = await twoWorkspaces()
-    const userA = await createAccount(ctx.db)
-    await addMember(ctx.db, f.workspaceA, userA, 'user')
-    const email = `${randomUUID()}@example.com`
-    await createAccount(ctx.db, { email })
-    const before = await rowsOf(f.workspaceA)
-
-    const res = await request(ctx.app)
-      .post(`/workspaces/${f.workspaceA}/members`)
-      .set('Authorization', bearer(userA))
-      .send({ email, role: 'admin' })
-
-    expect(res.status).toBe(403)
-    expect(await rowsOf(f.workspaceA)).toEqual(before)
   })
 })
 

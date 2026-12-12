@@ -15,10 +15,15 @@ import {
 } from '@/handlers/workspaces/workspaces.handlers.ts'
 import {
   getWorkspaceMembers,
-  addWorkspaceMember,
   updateMemberRole,
   removeMember,
 } from '@/handlers/memberships/memberships.handlers.ts'
+import {
+  acceptInvitation,
+  cancelInvitation,
+  createInvitation,
+  listInvitations,
+} from '@/handlers/invitations/invitations.handlers.ts'
 import {
   getAccount,
   getAccounts,
@@ -114,7 +119,7 @@ export function routes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
-    addWorkspaceMember
+    createInvitation
   )
   app.put(
     API_ROUTES.workspaceMemberRole,
@@ -129,5 +134,28 @@ export function routes(app: Application): void {
     checkAccountStatus,
     isAuthorized,
     removeMember
+  )
+
+  // Invitations
+  app.get(
+    API_ROUTES.workspaceInvitations,
+    isAuthenticated,
+    checkAccountStatus,
+    isAuthorized,
+    listInvitations
+  )
+  app.delete(
+    API_ROUTES.workspaceInvitationById,
+    isAuthenticated,
+    checkAccountStatus,
+    isAuthorized,
+    cancelInvitation
+  )
+  app.post(
+    API_ROUTES.invitationAccept,
+    isAuthenticated,
+    checkAccountStatus,
+    isAuthorized,
+    acceptInvitation
   )
 }

@@ -1,15 +1,22 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import pg from 'pg'
 import { vi } from 'vitest'
-import { accounts, profiles, workspaceMemberships, workspaces } from '@/schema.ts'
+import {
+  accounts,
+  profiles,
+  workspaceInvitations,
+  workspaceMemberships,
+  workspaces,
+} from '@/schema.ts'
 
 // ---------------------------------------------------------------------------
 // The real Express app on a real, empty Postgres database that the real migration chain
 // (drizzle/) builds. Only the Supabase client is stubbed: the bearer token IS the account id, so a
-// test can act as any account it created, except REJECTED_TOKEN, which fails verification.
+// test can act as any account it created, except REJECTED_TOKEN, which fails verification. A token
+// "<account id>:<email>" also carries an email claim, as a real Supabase token does.
 // ---------------------------------------------------------------------------
 
 vi.mock('@/services/supabase.ts', () => ({
@@ -17,7 +24,7 @@ vi.mock('@/services/supabase.ts', () => ({
     auth: {
       // The rejected token also returns claims, so a verifier that ignores the error lets it in.
       getClaims: async (token: string) => ({
-        data: { claims: { sub: token } },
+        data: { claims: { sub: token.split(':')[0], email: token.split(':')[1] } },
         error: token === REJECTED_TOKEN ? new Error('invalid JWT') : null,
       }),
       // /login and /signup reach these. Failing keeps the tests off the network.
@@ -109,7 +116,8 @@ export async function startApp(): Promise<{ app: App; db: Db; stop: () => Promis
   }
 }
 
-export const bearer = (accountId: string): string => `Bearer ${accountId}`
+export const bearer = (accountId: string, email?: string): string =>
+  `Bearer ${email ? `${accountId}:${email}` : accountId}`
 
 export async function createAccount(
   db: Db,
@@ -145,4 +153,27 @@ export async function addMember(
     .returning()
   await db.insert(profiles).values({ name: 'Test Profile', workspaceId, accountId })
   return membership!.uuid
+}
+
+/**
+ * A pending invitation written straight to the database, so a race test spends its requests on the
+ * race. Returns the token to accept it with and the invitation id.
+ */
+export async function createPendingInvitation(
+  db: Db,
+  { workspaceId, email, createdBy }: { workspaceId: string; email: string; createdBy: string }
+): Promise<{ token: string; id: string }> {
+  const token = randomBytes(32).toString('base64url')
+  const [row] = await db
+    .insert(workspaceInvitations)
+    .values({
+      workspaceId,
+      email,
+      role: 'user',
+      tokenHash: createHash('sha256').update(token).digest('hex'),
+      createdBy,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    })
+    .returning()
+  return { token, id: row!.uuid }
 }

@@ -12,7 +12,7 @@ These are defined once in `openapi-schemas.ts` and reused:
 
 - `AccountSchema`, `WorkspaceSchema`, `ProfileSchema`, `MembershipSchema`
 - `SuccessResponseSchema`, `ErrorResponseSchema`, `PaginationSchema`
-- `WorkspaceCreateSchema`, `ProfileUpdateSchema`, `MemberCreateSchema`
+- `WorkspaceCreateSchema`, `ProfileUpdateSchema`
 
 #### ⚠️ **Inline Schemas (Repetitive)**
 

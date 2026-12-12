@@ -129,7 +129,7 @@ export const AccountsWithPaginationDataSchema = z
 AccountSchema, WorkspaceSchema, ProfileSchema;
 
 // Request schemas: [Entity][Action]Schema
-LoginRequestSchema, SignupRequestSchema, MemberCreateSchema;
+LoginRequestSchema, SignupRequestSchema;
 
 // Response data schemas: [Description]DataSchema
 UserProfileDataSchema, AccountsWithPaginationDataSchema;
