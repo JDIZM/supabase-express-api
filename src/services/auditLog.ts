@@ -23,7 +23,8 @@ export interface AuditContext {
 }
 
 /**
- * Create an audit log entry
+ * Create an audit log entry. A failed insert throws: pass the transaction of the change being
+ * logged so the change rolls back with it.
  */
 export async function createAuditLog(
   data: AuditLogData,
@@ -31,69 +32,60 @@ export async function createAuditLog(
   context?: Partial<AuditContext>,
   tx?: DbTransaction
 ): Promise<void> {
-  try {
-    // Extract context from request if provided
-    // req.ip follows TRUST_PROXY; a forwarding header read directly is whatever the client sent.
-    const ipAddress = req ? req.ip : context?.ipAddress
-    const userAgent = req?.headers['user-agent'] || context?.userAgent
+  // Extract context from request if provided
+  // req.ip follows TRUST_PROXY; a forwarding header read directly is whatever the client sent.
+  const ipAddress = req ? req.ip : context?.ipAddress
+  const userAgent = req?.headers['user-agent'] || context?.userAgent
 
-    // Inside a transaction, the lookups must use it too: a separate connection cannot see its rows.
-    const database = tx || db
+  // Inside a transaction, the lookups must use it too: a separate connection cannot see its rows.
+  const database = tx || db
 
-    // Get actor email if not provided
-    let actorEmail = context?.actorEmail
-    if (!actorEmail && data.actorId) {
-      const [actor] = await database
-        .select({ email: accounts.email })
-        .from(accounts)
-        .where(eq(accounts.uuid, data.actorId))
-        .limit(1)
-      actorEmail = actor?.email
-    }
-
-    // Get target email if not provided
-    let targetEmail = context?.targetEmail
-    if (!targetEmail && data.targetId) {
-      const [target] = await database
-        .select({ email: accounts.email })
-        .from(accounts)
-        .where(eq(accounts.uuid, data.targetId))
-        .limit(1)
-      targetEmail = target?.email
-    }
-
-    // Create audit log entry
-    await database.insert(auditLogs).values({
-      action: data.action,
-      entityType: data.entityType,
-      entityId: data.entityId,
-      actorId: data.actorId,
-      actorEmail: actorEmail || 'unknown',
-      targetId: data.targetId,
-      targetEmail,
-      details: data.details,
-      ipAddress,
-      userAgent,
-      workspaceId: data.workspaceId,
-    })
-
-    logger.info({
-      msg: 'Audit log created',
-      action: data.action,
-      entityType: data.entityType,
-      entityId: data.entityId,
-      actorId: data.actorId,
-      targetId: data.targetId,
-      workspaceId: data.workspaceId,
-    })
-  } catch (error) {
-    logger.error({
-      msg: 'Failed to create audit log',
-      error,
-      data,
-    })
-    // Don't throw - audit logging failure shouldn't break the main operation
+  // Get actor email if not provided
+  let actorEmail = context?.actorEmail
+  if (!actorEmail && data.actorId) {
+    const [actor] = await database
+      .select({ email: accounts.email })
+      .from(accounts)
+      .where(eq(accounts.uuid, data.actorId))
+      .limit(1)
+    actorEmail = actor?.email
   }
+
+  // Get target email if not provided
+  let targetEmail = context?.targetEmail
+  if (!targetEmail && data.targetId) {
+    const [target] = await database
+      .select({ email: accounts.email })
+      .from(accounts)
+      .where(eq(accounts.uuid, data.targetId))
+      .limit(1)
+    targetEmail = target?.email
+  }
+
+  // Create audit log entry
+  await database.insert(auditLogs).values({
+    action: data.action,
+    entityType: data.entityType,
+    entityId: data.entityId,
+    actorId: data.actorId,
+    actorEmail: actorEmail || 'unknown',
+    targetId: data.targetId,
+    targetEmail,
+    details: data.details,
+    ipAddress,
+    userAgent,
+    workspaceId: data.workspaceId,
+  })
+
+  logger.info({
+    msg: 'Audit log created',
+    action: data.action,
+    entityType: data.entityType,
+    entityId: data.entityId,
+    actorId: data.actorId,
+    targetId: data.targetId,
+    workspaceId: data.workspaceId,
+  })
 }
 
 /**
@@ -193,31 +185,6 @@ export const auditHelpers = {
       req,
       undefined,
       tx
-    )
-  },
-
-  /**
-   * Log workspace member role change
-   */
-  memberRoleChanged: async (
-    actorId: string,
-    targetId: string,
-    workspaceId: string,
-    oldRole: string,
-    newRole: string,
-    req?: Request
-  ): Promise<void> => {
-    await createAuditLog(
-      {
-        action: AUDIT_ACTIONS.MEMBER_ROLE_UPDATED,
-        entityType: ENTITY_TYPES.MEMBERSHIP,
-        entityId: `${workspaceId}-${targetId}`, // Composite identifier
-        actorId,
-        targetId,
-        workspaceId,
-        details: { oldRole, newRole },
-      },
-      req
     )
   },
 }

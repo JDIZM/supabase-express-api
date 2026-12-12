@@ -353,44 +353,6 @@ registry.registerPath({
 })
 
 registry.registerPath({
-  method: 'patch',
-  path: '/workspaces/{id}',
-  summary: 'Update workspace',
-  description: 'Update workspace details (Admin only)',
-  security: [{ bearerAuth: [] }],
-  tags: ['Workspaces'],
-  request: {
-    params: z.object({
-      id: z.uuid(),
-    }),
-    headers: z.object({
-      'x-workspace-id': z.uuid().optional(),
-    }),
-    body: {
-      content: {
-        'application/json': {
-          schema: WorkspaceCreateSchema,
-        },
-      },
-    },
-  },
-  responses: {
-    200: {
-      description: 'Workspace updated successfully',
-      content: {
-        'application/json': {
-          schema: SuccessResponseSchema.extend({
-            data: z.object({
-              workspace: WorkspaceSchema,
-            }),
-          }),
-        },
-      },
-    },
-  },
-})
-
-registry.registerPath({
   method: 'delete',
   path: '/workspaces/{id}',
   summary: 'Delete workspace',

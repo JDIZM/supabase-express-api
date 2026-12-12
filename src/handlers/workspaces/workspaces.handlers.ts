@@ -148,14 +148,6 @@ export const fetchWorkspace = asyncHandler(async (req: Request, res: Response): 
   res.status(response.code).send(response)
 })
 
-export const fetchWorkspaces = asyncHandler(async (_req: Request, res: Response): Promise<void> => {
-  const result = await db.select().from(workspaces).execute()
-
-  const response = apiResponse.success(HttpStatusCode.OK, result, 'Fetched workspaces')
-
-  res.status(response.code).send(response)
-})
-
 export const fetchWorkspacesByAccountId = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const { accountId } = req
@@ -166,8 +158,13 @@ export const fetchWorkspacesByAccountId = asyncHandler(
       return
     }
 
-    const equals = eq(workspaces.accountId, accountId)
-    const result = await db.select().from(workspaces).where(equals).execute()
+    // The workspaces the caller belongs to, whoever created them.
+    const result = await db
+      .select({ workspace: workspaces })
+      .from(workspaceMemberships)
+      .innerJoin(workspaces, eq(workspaces.uuid, workspaceMemberships.workspaceId))
+      .where(eq(workspaceMemberships.accountId, accountId))
+      .then((rows) => rows.map((row) => row.workspace))
 
     if (result.length === 0) {
       const response = apiResponse.error(HttpErrors.NotFound('Workspaces'))
@@ -184,10 +181,6 @@ export const fetchWorkspacesByAccountId = asyncHandler(
     res.status(response.code).send(response)
   }
 )
-
-export async function updateWorkspace(_req: Request, res: Response): Promise<void> {
-  res.status(200).send('updateWorkspace')
-}
 
 /**
  * PATCH /workspaces/:id/profile

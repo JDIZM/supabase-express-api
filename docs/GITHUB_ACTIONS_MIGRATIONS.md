@@ -83,7 +83,7 @@ Configure environment-specific database credentials as GitHub secrets:
 #### Additional Secrets (if needed)
 
 - `SUPABASE_URL` - Supabase project URL
-- `SUPABASE_PK` - Supabase public key
+- `SUPABASE_PUBLISHABLE_KEY` - Supabase publishable key
 - `SUPABASE_AUTH_JWT_SECRET` - JWT secret for authentication
 
 ### 2. Create Migration Workflow

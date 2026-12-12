@@ -47,7 +47,6 @@ This template provides a robust foundation for building scalable APIs with:
 - `GET /workspaces` - List user workspaces
 - `POST /workspaces` - Create new workspace
 - `GET /workspaces/:id` - Get workspace details with members
-- `PATCH /workspaces/:id` - Update workspace (Admin only)
 - `PATCH /workspaces/:id/profile` - Update your profile in workspace
 - `DELETE /workspaces/:id` - Delete workspace (Admin only, and only the owner or a SuperAdmin who is an admin of the workspace; other admins get 403)
 
@@ -127,7 +126,7 @@ This template provides a robust foundation for building scalable APIs with:
 
    # Supabase
    SUPABASE_URL=https://your-project.supabase.co
-   SUPABASE_PK=your-public-key
+   SUPABASE_PUBLISHABLE_KEY=your-publishable-key
    ```
 
 5. **Initialize database**:
@@ -528,8 +527,6 @@ exposing the `public` schema to it.
 - `sb_publishable_*` - Publishable/anon key for client operations
 - `sb_secret_*` - Secret/service role key for admin operations
 
-Legacy key names (`SUPABASE_PK`, `SUPABASE_ANON_KEY`) are still supported for backward compatibility.
-
 ### Token Verification
 
 This project uses `supabase.auth.getClaims()` for JWT verification instead of the legacy `jwt.verify()` approach.
@@ -744,7 +741,7 @@ For information on confguring the app level environment variables see [How to us
 - `NODE_ENV`: `production`
 - `APP_URL`: `https://api.example.com`
 - `SUPABASE_URL`: `https://<supabase-id>.supabase.co`
-- `SUPABASE_PK`: `abcdefghijklm`
+- `SUPABASE_PUBLISHABLE_KEY`: `sb_publishable_abcdefghijklm`
 
 The API reads the database settings below, not `DATABASE_URL`. Without `POSTGRES_PASSWORD` it
 fails at startup in production. `DATABASE_URL` is only for `pnpm migrate`.

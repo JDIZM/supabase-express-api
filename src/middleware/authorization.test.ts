@@ -127,7 +127,7 @@ describe('workspace routes', () => {
     expect(await workspaceRow(workspaceA)).toBeDefined()
   })
 
-  it('given a user of A, when renaming A, then 403 and the name does not change', async () => {
+  it('given a user of A, when sending PATCH to A, then no route answers and the name does not change', async () => {
     const workspaceA = await createWorkspace(ctx.db, await createAccount(ctx.db))
     const userA = await createAccount(ctx.db)
     await addMember(ctx.db, workspaceA, userA, 'user')
@@ -137,21 +137,8 @@ describe('workspace routes', () => {
       .set('Authorization', bearer(userA))
       .send({ name: 'New name' })
 
-    expect(res.status).toBe(403)
+    expect(res.status).toBe(404)
     expect((await workspaceRow(workspaceA))?.name).toBe('Test Workspace')
-  })
-
-  // The rename handler is a stub that changes nothing, so this only proves authorization passes.
-  it('given an admin of A, when renaming A, then the request passes authorization', async () => {
-    const adminA = await createAccount(ctx.db)
-    const workspaceA = await createWorkspace(ctx.db, adminA)
-
-    const res = await request(ctx.app)
-      .patch(`/workspaces/${workspaceA}`)
-      .set('Authorization', bearer(adminA))
-      .send({ name: 'New name' })
-
-    expect(res.status).toBe(200)
   })
 
   it('given an admin of A, when deleting A, then A is gone', async () => {

@@ -9,7 +9,6 @@ import {
   createWorkspace,
   fetchWorkspace,
   fetchWorkspacesByAccountId,
-  updateWorkspace,
   updateWorkspaceProfile,
   deleteWorkspace,
 } from '@/handlers/workspaces/workspaces.handlers.ts'
@@ -83,13 +82,6 @@ export function routes(app: Application): void {
     checkAccountStatus,
     isAuthorized,
     fetchWorkspace
-  )
-  app.patch(
-    API_ROUTES.workspaceById,
-    isAuthenticated,
-    checkAccountStatus,
-    isAuthorized,
-    updateWorkspace
   )
   app.patch(
     API_ROUTES.workspaceProfile,

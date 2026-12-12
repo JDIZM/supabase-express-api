@@ -111,6 +111,7 @@ const configSchema = z.object({
     .string()
     .regex(/^\d+$/, 'TRUST_PROXY must be a number of proxies, for example 1')
     .transform(Number)
+    .refine((hops) => hops <= 10, 'TRUST_PROXY must be at most 10 proxies')
     .default(0),
 })
 

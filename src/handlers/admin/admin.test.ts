@@ -33,6 +33,20 @@ describe('super-admin routes', () => {
     expect(res.status).toBe(200)
   })
 
+  it('given an email that already has an account, when a super admin creates an account with it, then 409 and still one account', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+    const email = 'taken@example.com'
+    await createAccount(ctx.db, { email })
+
+    const res = await request(ctx.app)
+      .post('/accounts')
+      .set('Authorization', bearer(superAdmin))
+      .send({ email, fullName: 'Second' })
+
+    expect(res.status).toBe(409)
+    expect(await ctx.db.select().from(accounts).where(eq(accounts.email, email))).toHaveLength(1)
+  })
+
   it('given a normal user, when listing all accounts, then 403 and no data', async () => {
     const user = await createAccount(ctx.db)
 

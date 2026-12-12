@@ -50,6 +50,13 @@ describe('assertAllRoutesHavePermissions', () => {
     expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(/GET \/reports/)
   })
 
+  it('given isAuthorized registered after the handler, when startup checks the routes, then it throws naming the route', () => {
+    const app = express()
+    app.get('/workspaces', (_req, res) => res.end(), isAuthorized)
+
+    expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(/GET \/workspaces/)
+  })
+
   it('given a Router mounted with app.use, when startup checks the routes, then it throws', () => {
     const app = express()
     const router = express.Router()
@@ -108,11 +115,10 @@ describe('assertAllRoutesHavePermissions', () => {
   })
 
   it('reports a method missing from an otherwise-registered route', () => {
-    // Simulates a route where GET/DELETE have entries but PATCH does not.
+    // Simulates a route where GET has an entry but DELETE does not.
     const app = buildRouterApp([
       { method: 'get', path: '/workspaces/:id', middleware: [isAuthorized] },
       { method: 'delete', path: '/workspaces/:id', middleware: [isAuthorized] },
-      { method: 'patch', path: '/workspaces/:id', middleware: [isAuthorized] },
     ])
 
     const strippedPermissions = new Map(permissions)
@@ -120,13 +126,13 @@ describe('assertAllRoutesHavePermissions', () => {
     if (entry) {
       strippedPermissions.set('/workspaces/:id', {
         ...entry,
-        permissions: { GET: entry.permissions.GET ?? '', DELETE: entry.permissions.DELETE ?? '' },
+        permissions: { GET: entry.permissions.GET ?? '' },
       })
     }
 
     const offenders = findRoutesMissingPermissions(app, strippedPermissions)
 
-    expect(offenders).toContain('PATCH /workspaces/:id')
+    expect(offenders).toContain('DELETE /workspaces/:id')
   })
 
   it('throws, naming the offender, when a registered route has no permissions entry', () => {
@@ -145,7 +151,6 @@ describe('assertAllRoutesHavePermissions', () => {
     // exercised in the describe block below.
     const app = buildRouterApp([
       { method: 'get', path: '/workspaces/:id', middleware: [isAuthorized] },
-      { method: 'patch', path: '/workspaces/:id', middleware: [isAuthorized] },
       { method: 'delete', path: '/workspaces/:id', middleware: [isAuthorized] },
     ])
 
