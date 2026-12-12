@@ -303,13 +303,17 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
   // Delete workspace and all related data in transaction
   await db.transaction(async (tx) => {
     // Lock the workspace row first, in the same order as member changes, so the two cannot deadlock.
-    await tx
-      .select({ uuid: workspaces.uuid })
+    const [locked] = await tx
+      .select({ accountId: workspaces.accountId })
       .from(workspaces)
       .where(eq(workspaces.uuid, workspaceId))
       .for('update')
 
-    await assertActsAsOwner(tx, workspace.accountId, req.accountId)
+    if (!locked) {
+      throw HttpErrors.NotFound('Workspace')
+    }
+
+    await assertActsAsOwner(tx, locked.accountId, req.accountId)
 
     // Delete all profiles in the workspace
     await tx.delete(profiles).where(eq(profiles.workspaceId, workspaceId))

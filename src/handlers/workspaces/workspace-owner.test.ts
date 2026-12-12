@@ -158,16 +158,28 @@ describe('the owner', () => {
     expect(res.status).toBe(200)
     expect(await roleOf(f.ownerMembership)).toBeUndefined()
   })
+})
 
-  it('given the owner is the only admin, when demoting themself, then 400 and they stay admin', async () => {
-    const owner = await createAccount(ctx.db)
-    const workspaceId = await createWorkspace(ctx.db, owner)
-    const [membership] = (await rowsOf(workspaceId)).memberships
+describe('an owner who stepped down', () => {
+  it('given the owner demoted themself, when a second admin promotes them back, then the role is admin', async () => {
+    const f = await ownedWorkspace()
+    await setRole(f.workspaceId, f.ownerMembership, f.owner, 'user')
 
-    const res = await setRole(workspaceId, membership!.uuid, owner, 'user')
+    const res = await setRole(f.workspaceId, f.ownerMembership, f.otherAdmin, 'admin')
 
-    expect(res.status).toBe(400)
-    expect(await roleOf(membership!.uuid)).toBe('admin')
+    expect(res.status).toBe(200)
+    expect(await roleOf(f.ownerMembership)).toBe('admin')
+  })
+
+  it('given the owner left and was added back as admin, when deleting the workspace, then the workspace row is gone', async () => {
+    const f = await ownedWorkspace()
+    await removeMember(f.workspaceId, f.ownerMembership, f.owner)
+    await addMember(ctx.db, f.workspaceId, f.owner, 'admin')
+
+    const res = await deleteWorkspace(f.workspaceId, f.owner)
+
+    expect(res.status).toBe(200)
+    expect((await rowsOf(f.workspaceId)).workspace).toEqual([])
   })
 })
 

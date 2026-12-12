@@ -14,16 +14,18 @@ import { checkMembership, createMembership, isValidRole } from './memberships.me
 /**
  * Lock the workspace row, then read the membership in that workspace. Membership changes in one
  * workspace then run one at a time, so two requests cannot both pass the last-admin check.
- * A change to the owner's membership needs the owner or a super admin.
+ * When `guardOwner` is set (a demotion or a removal), a change to the owner's membership needs
+ * the owner or a super admin. Promoting the owner back to admin is open to any admin.
  */
 async function lockMembership(
   tx: DbTransaction,
   workspaceId: string,
   memberId: string,
-  callerId: string | undefined
+  callerId: string | undefined,
+  guardOwner: boolean
 ) {
   const [workspace] = await tx
-    .select({ uuid: workspaces.uuid, accountId: workspaces.accountId })
+    .select({ accountId: workspaces.accountId })
     .from(workspaces)
     .where(eq(workspaces.uuid, workspaceId))
     .for('update')
@@ -42,7 +44,7 @@ async function lockMembership(
     throw HttpErrors.NotFound('Membership')
   }
 
-  if (membership.accountId === workspace?.accountId) {
+  if (guardOwner && membership.accountId === workspace?.accountId) {
     await assertActsAsOwner(tx, workspace.accountId, callerId)
   }
 
@@ -227,7 +229,7 @@ export const addWorkspaceMember = asyncHandler(
 /**
  * PUT /workspaces/:id/members/:memberId/role
  * Update a member's role in the workspace
- * Requires: Admin role in the workspace; changing the owner's role also needs the owner or a super admin
+ * Requires: Admin role in the workspace; demoting the owner also needs the owner or a super admin
  * Body: { role: "admin" | "user" }
  */
 export const updateMemberRole = asyncHandler(async (req: Request, res: Response): Promise<void> => {
@@ -272,7 +274,13 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
   }
 
   const updatedMembership = await db.transaction(async (tx) => {
-    const membership = await lockMembership(tx, workspaceId, memberId, req.accountId)
+    const membership = await lockMembership(
+      tx,
+      workspaceId,
+      memberId,
+      req.accountId,
+      role === 'user'
+    )
 
     if (membership.role === 'admin' && role === 'user') {
       await assertNotLastAdmin(tx, workspaceId)
@@ -324,7 +332,7 @@ export const removeMember = asyncHandler(async (req: Request, res: Response): Pr
   }
 
   await db.transaction(async (tx) => {
-    const membershipToRemove = await lockMembership(tx, workspaceId, memberId, req.accountId)
+    const membershipToRemove = await lockMembership(tx, workspaceId, memberId, req.accountId, true)
 
     if (membershipToRemove.role === 'admin') {
       await assertNotLastAdmin(tx, workspaceId)
