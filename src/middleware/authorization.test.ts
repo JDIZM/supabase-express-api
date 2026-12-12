@@ -3,12 +3,13 @@ import { eq } from 'drizzle-orm'
 import express, { type NextFunction, type Request, type Response } from 'express'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { profiles, workspaces } from '@/schema.ts'
+import { profiles, workspaceMemberships, workspaces } from '@/schema.ts'
 import {
   addMember,
   bearer,
   createAccount,
   createWorkspace,
+  REJECTED_TOKEN,
   startApp,
 } from '@/test-support/real-app.ts'
 
@@ -31,7 +32,45 @@ async function profilesOf(workspaceId: string) {
   return ctx.db.select().from(profiles).where(eq(profiles.workspaceId, workspaceId))
 }
 
+describe('authentication', () => {
+  it('given a token that fails verification, when calling an authenticated route, then 401', async () => {
+    const res = await request(ctx.app).get('/me').set('Authorization', bearer(REJECTED_TOKEN))
+
+    expect(res.status).toBe(401)
+  })
+})
+
 describe('workspace routes', () => {
+  it('given an account, when creating a workspace, then the caller is its admin and has a profile', async () => {
+    const account = await createAccount(ctx.db)
+
+    const res = await request(ctx.app)
+      .post('/workspaces')
+      .set('Authorization', bearer(account))
+      .send({ name: 'Created' })
+
+    expect(res.status).toBe(200)
+    const workspaceId = res.body.data.workspace.uuid
+    const memberships = await ctx.db
+      .select()
+      .from(workspaceMemberships)
+      .where(eq(workspaceMemberships.workspaceId, workspaceId))
+    expect(memberships.map((m) => [m.accountId, m.role])).toEqual([[account, 'admin']])
+    expect((await profilesOf(workspaceId)).map((p) => p.accountId)).toEqual([account])
+  })
+
+  // The handlers do not check the workspace id format; they rely on this refusal.
+  it('given a member of A, when the workspace id in the path is not a UUID, then 403', async () => {
+    const adminA = await createAccount(ctx.db)
+    await createWorkspace(ctx.db, adminA)
+
+    const res = await request(ctx.app)
+      .delete('/workspaces/not-a-uuid')
+      .set('Authorization', bearer(adminA))
+
+    expect(res.status).toBe(403)
+  })
+
   it('given a member of A, when reading workspace B, then 403', async () => {
     const workspaceA = await createWorkspace(ctx.db, await createAccount(ctx.db))
     const userA = await createAccount(ctx.db)

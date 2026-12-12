@@ -109,7 +109,7 @@ describe('member endpoints: the owner request succeeds', () => {
       .set('Authorization', bearer(f.adminA))
       .send({ email, role: 'user' })
 
-    expect(res.status).toBe(200)
+    expect(res.status).toBe(201)
     const { memberships } = await rowsOf(f.workspaceA)
     expect(memberships.find((m) => m.accountId === newcomer)?.role).toBe('user')
   })
@@ -139,6 +139,21 @@ describe('member endpoints: the owner request succeeds', () => {
     const rows = await rowsOf(f.workspaceA)
     expect(rows.memberships.map((m) => m.accountId)).toEqual([f.adminA])
     expect(rows.profiles.map((p) => p.accountId)).toEqual([f.adminA])
+  })
+
+  it('given an account in A and B, when an admin of A removes it from A, then its rows in B do not change', async () => {
+    const f = await twoWorkspaces()
+    const both = await createAccount(ctx.db)
+    const inA = await addMember(ctx.db, f.workspaceA, both, 'user')
+    await addMember(ctx.db, f.workspaceB, both, 'user')
+    const before = await rowsOf(f.workspaceB)
+
+    const res = await request(ctx.app)
+      .delete(`/workspaces/${f.workspaceA}/members/${inA}`)
+      .set('Authorization', bearer(f.adminA))
+
+    expect(res.status).toBe(200)
+    expect(await rowsOf(f.workspaceB)).toEqual(before)
   })
 })
 
@@ -229,27 +244,6 @@ describe('percent-encoded workspace path', () => {
 })
 
 describe('add member by email', () => {
-  it('given a known, an unknown and an existing member email, when adding each, then the answers are identical and hold no account details', async () => {
-    const f = await twoWorkspaces()
-    const known = `${randomUUID()}@example.com`
-    await createAccount(ctx.db, { email: known })
-    const add = (email: string) =>
-      request(ctx.app)
-        .post(`/workspaces/${f.workspaceA}/members`)
-        .set('Authorization', bearer(f.adminA))
-        .send({ email, role: 'user' })
-
-    const answers = [
-      await add(known),
-      await add(`${randomUUID()}@example.com`),
-      await add(f.adminAEmail),
-    ].map((res) => ({ status: res.status, body: res.body }))
-
-    expect(answers[0]).toEqual({ status: 200, body: expect.objectContaining({ data: null }) })
-    expect(answers[1]).toEqual(answers[0])
-    expect(answers[2]).toEqual(answers[0])
-  })
-
   it('given a user (not admin) of A, when adding a member, then 403 and no membership is created', async () => {
     const f = await twoWorkspaces()
     const userA = await createAccount(ctx.db)
@@ -321,4 +315,43 @@ describe('last admin', () => {
     const { memberships } = await rowsOf(workspaceA)
     expect(memberships.filter((m) => m.role === 'admin')).toHaveLength(1)
   })
+})
+
+describe('workspace delete at the same time as a member change', () => {
+  it.each([
+    {
+      name: 'a role change',
+      change: (workspaceId: string, membershipId: string) =>
+        request(ctx.app)
+          .put(`/workspaces/${workspaceId}/members/${membershipId}/role`)
+          .send({ role: 'admin' }),
+    },
+    {
+      name: 'a removal',
+      change: (workspaceId: string, membershipId: string) =>
+        request(ctx.app).delete(`/workspaces/${workspaceId}/members/${membershipId}`),
+    },
+  ])(
+    'given $name and a delete of the same workspace at once, then neither request fails with 500',
+    async ({ change }) => {
+      // Five rounds: with the locks taken in opposite orders, most rounds deadlock.
+      for (let round = 0; round < 5; round++) {
+        const admin = await createAccount(ctx.db)
+        const workspaceId = await createWorkspace(ctx.db, admin)
+        const membershipId = await addMember(
+          ctx.db,
+          workspaceId,
+          await createAccount(ctx.db),
+          'user'
+        )
+
+        const responses = await Promise.all([
+          request(ctx.app).delete(`/workspaces/${workspaceId}`).set('Authorization', bearer(admin)),
+          change(workspaceId, membershipId).set('Authorization', bearer(admin)),
+        ])
+
+        expect(responses.map((res) => res.status)).not.toContain(500)
+      }
+    }
+  )
 })

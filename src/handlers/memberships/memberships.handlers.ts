@@ -78,15 +78,6 @@ export const getWorkspaceMembers = asyncHandler(
       return
     }
 
-    const workspaceValidation = uuidSchema.safeParse(workspaceId)
-    if (!workspaceValidation.success) {
-      const response = apiResponse.error(
-        HttpErrors.ValidationFailed(`Invalid workspace ID: ${workspaceValidation.error.message}`)
-      )
-      res.status(response.code).send(response)
-      return
-    }
-
     // Get all members with their roles and account info
     const members = await db
       .select({
@@ -157,15 +148,6 @@ export const addWorkspaceMember = asyncHandler(
       return
     }
 
-    const workspaceValidation = uuidSchema.safeParse(workspaceId)
-    if (!workspaceValidation.success) {
-      const response = apiResponse.error(
-        HttpErrors.ValidationFailed(`Invalid workspace ID: ${workspaceValidation.error.message}`)
-      )
-      res.status(response.code).send(response)
-      return
-    }
-
     if (!email || !role) {
       const response = apiResponse.error(HttpErrors.ValidationFailed('Email and role are required'))
       res.status(response.code).send(response)
@@ -181,28 +163,50 @@ export const addWorkspaceMember = asyncHandler(
     }
 
     const [account] = await db.select().from(accounts).where(eq(accounts.email, email)).limit(1)
-    const [isMember] = account ? await checkMembership(account.uuid, workspaceId) : [false]
 
-    if (account && !isMember) {
-      await db.transaction(async (tx) => {
-        await createMembership(workspaceId, account.uuid, role, tx)
-        await createDbProfile(
-          {
-            name: profileName || account.fullName || 'New Member',
-            accountId: account.uuid,
-            workspaceId: workspaceId,
-          },
-          tx
-        )
-      })
+    if (!account) {
+      const response = apiResponse.error(HttpErrors.NotFound('Account'))
+      res.status(response.code).send(response)
+      return
     }
 
-    // One answer for a new member, an existing member and an unknown email, so a caller cannot
-    // use this endpoint to learn which emails have accounts.
+    const [isMember] = await checkMembership(account.uuid, workspaceId)
+
+    if (isMember) {
+      const response = apiResponse.error(
+        HttpErrors.Conflict('User is already a member of this workspace')
+      )
+      res.status(response.code).send(response)
+      return
+    }
+
+    // Create membership and profile in a transaction
+    const result = await db.transaction(async (tx) => {
+      const membership = await createMembership(workspaceId, account.uuid, role, tx)
+      const profile = await createDbProfile(
+        {
+          name: profileName || account.fullName || 'New Member',
+          accountId: account.uuid,
+          workspaceId: workspaceId,
+        },
+        tx
+      )
+
+      return { membership, profile }
+    })
+
     const response = apiResponse.success(
-      HttpStatusCode.OK,
-      null,
-      'If an account exists for this email, it is a member of the workspace'
+      HttpStatusCode.CREATED,
+      {
+        membership: result.membership,
+        profile: result.profile,
+        account: {
+          uuid: account.uuid,
+          fullName: account.fullName,
+          email: account.email,
+        },
+      },
+      `Added ${email} to workspace as ${role}`
     )
 
     res.status(response.code).send(response)
@@ -234,15 +238,6 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
   if (!workspaceId || !memberId) {
     const response = apiResponse.error(
       HttpErrors.ValidationFailed('Workspace ID and Member ID are required')
-    )
-    res.status(response.code).send(response)
-    return
-  }
-
-  const workspaceValidation = uuidSchema.safeParse(workspaceId)
-  if (!workspaceValidation.success) {
-    const response = apiResponse.error(
-      HttpErrors.ValidationFailed(`Invalid workspace ID: ${workspaceValidation.error.message}`)
     )
     res.status(response.code).send(response)
     return
@@ -303,15 +298,6 @@ export const removeMember = asyncHandler(async (req: Request, res: Response): Pr
   if (!workspaceId || !memberId) {
     const response = apiResponse.error(
       HttpErrors.ValidationFailed('Workspace ID and Member ID are required')
-    )
-    res.status(response.code).send(response)
-    return
-  }
-
-  const workspaceValidation = uuidSchema.safeParse(workspaceId)
-  if (!workspaceValidation.success) {
-    const response = apiResponse.error(
-      HttpErrors.ValidationFailed(`Invalid workspace ID: ${workspaceValidation.error.message}`)
     )
     res.status(response.code).send(response)
     return

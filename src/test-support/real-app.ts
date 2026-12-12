@@ -8,14 +8,18 @@ import { accounts, profiles, workspaceMemberships, workspaces } from '@/schema.t
 
 // ---------------------------------------------------------------------------
 // The real Express app on a real, empty Postgres database that the real migration chain
-// (drizzle/) builds. Only the Supabase token check is stubbed: the bearer token IS the account
-// id, so a test can act as any account it created.
+// (drizzle/) builds. Only the Supabase client is stubbed: the bearer token IS the account id, so a
+// test can act as any account it created, except REJECTED_TOKEN, which fails verification.
 // ---------------------------------------------------------------------------
 
 vi.mock('@/services/supabase.ts', () => ({
   supabase: {
     auth: {
-      getClaims: async (token: string) => ({ data: { claims: { sub: token } }, error: null }),
+      // The rejected token also returns claims, so a verifier that ignores the error lets it in.
+      getClaims: async (token: string) => ({
+        data: { claims: { sub: token } },
+        error: token === REJECTED_TOKEN ? new Error('invalid JWT') : null,
+      }),
       // /login and /signup reach these. Failing keeps the tests off the network.
       signInWithPassword: async () => ({ data: {}, error: new Error('stubbed') }),
       signUp: async () => ({ data: {}, error: new Error('stubbed') }),
@@ -25,6 +29,8 @@ vi.mock('@/services/supabase.ts', () => ({
     throw new Error('getSupabaseAdmin is not available in tests')
   },
 }))
+
+export const REJECTED_TOKEN = 'rejected-token'
 
 type App = (typeof import('@/app.ts'))['app']
 type Db = (typeof import('@/services/db/drizzle.ts'))['db']
@@ -78,6 +84,16 @@ export async function startApp(): Promise<{ app: App; db: Db; stop: () => Promis
 
   const { app } = await import('@/app.ts')
   const { db } = await import('@/services/db/drizzle.ts')
+
+  // A test file that imports an app module at the top loads src/config.ts (and .env) before this
+  // function runs, and the app then uses that database. Stop before a test writes to it.
+  const { rows } = await db.$client.query('select current_database() as name')
+  if (rows[0]?.name !== database) {
+    throw new Error(
+      `The app is connected to database "${rows[0]?.name}", not the test database "${database}". ` +
+        'Import app modules inside the test (after startApp), never at the top of the file.'
+    )
+  }
 
   return {
     app,

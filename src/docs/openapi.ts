@@ -691,7 +691,7 @@ registry.registerPath({
   method: 'post',
   path: '/workspaces/{id}/members',
   summary: 'Add workspace member',
-  description: 'Add an existing account to a workspace by email',
+  description: 'Add a new member to a workspace',
   security: [{ bearerAuth: [] }],
   tags: ['Members'],
   request: {
@@ -710,12 +710,25 @@ registry.registerPath({
     },
   },
   responses: {
-    200: {
-      description:
-        'The same answer whether or not the email has an account, so the endpoint does not reveal which emails exist',
+    201: {
+      description: 'Member added successfully',
       content: {
         'application/json': {
-          schema: SuccessResponseSchema.extend({ data: z.null() }),
+          schema: SuccessResponseSchema.extend({
+            data: z.object({
+              account: AccountSchema,
+              profile: ProfileSchema,
+              membership: MembershipSchema,
+            }),
+          }),
+        },
+      },
+    },
+    404: {
+      description: 'Workspace or account not found',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
         },
       },
     },

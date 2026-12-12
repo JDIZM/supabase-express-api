@@ -5,7 +5,6 @@ import {
   accounts,
   profileInsertSchema,
   profiles,
-  uuidSchema,
   workspaceMemberships,
   workspaces,
 } from '@/schema.ts'
@@ -73,15 +72,6 @@ export const fetchWorkspace = asyncHandler(async (req: Request, res: Response): 
   // rejected with 400) — read it here so the handler and the authorization check always agree on
   // which workspace is in play.
   const workspaceId = req.workspaceId
-
-  const validationResult = uuidSchema.safeParse(workspaceId)
-  if (!validationResult.success) {
-    const response = apiResponse.error(
-      HttpErrors.ValidationFailed(`Invalid workspace ID: ${validationResult.error.message}`)
-    )
-    res.status(response.code).send(response)
-    return
-  }
 
   if (!workspaceId) {
     const response = apiResponse.error(HttpErrors.MissingParameter('Workspace ID'))
@@ -217,27 +207,8 @@ export const updateWorkspaceProfile = asyncHandler(
       return
     }
 
-    // Validate accountId exists and is a valid UUID
     if (!accountId) {
       const response = apiResponse.error(HttpErrors.Unauthorized('Account ID is required'))
-      res.status(response.code).send(response)
-      return
-    }
-
-    const accountValidation = uuidSchema.safeParse(accountId)
-    if (!accountValidation.success) {
-      const response = apiResponse.error(
-        HttpErrors.ValidationFailed(`Invalid account ID: ${accountValidation.error.message}`)
-      )
-      res.status(response.code).send(response)
-      return
-    }
-
-    const workspaceValidation = uuidSchema.safeParse(workspaceId)
-    if (!workspaceValidation.success) {
-      const response = apiResponse.error(
-        HttpErrors.ValidationFailed(`Invalid workspace ID: ${workspaceValidation.error.message}`)
-      )
       res.status(response.code).send(response)
       return
     }
@@ -316,15 +287,6 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
     return
   }
 
-  const validationResult = uuidSchema.safeParse(workspaceId)
-  if (!validationResult.success) {
-    const response = apiResponse.error(
-      HttpErrors.ValidationFailed(`Invalid workspace ID: ${validationResult.error.message}`)
-    )
-    res.status(response.code).send(response)
-    return
-  }
-
   // Get workspace info
   const [workspace] = await db
     .select()
@@ -340,6 +302,13 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
 
   // Delete workspace and all related data in transaction
   await db.transaction(async (tx) => {
+    // Lock the workspace row first, in the same order as member changes, so the two cannot deadlock.
+    await tx
+      .select({ uuid: workspaces.uuid })
+      .from(workspaces)
+      .where(eq(workspaces.uuid, workspaceId))
+      .for('update')
+
     // Delete all profiles in the workspace
     await tx.delete(profiles).where(eq(profiles.workspaceId, workspaceId))
 
