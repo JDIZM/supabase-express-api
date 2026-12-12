@@ -89,6 +89,9 @@ export async function startApp(): Promise<{ app: App; db: Db; stop: () => Promis
   // function runs, and the app then uses that database. Stop before a test writes to it.
   const { rows } = await db.$client.query('select current_database() as name')
   if (rows[0]?.name !== database) {
+    await db.$client.end()
+    await admin.query(`drop database ${database} with (force)`)
+    await admin.end()
     throw new Error(
       `The app is connected to database "${rows[0]?.name}", not the test database "${database}". ` +
         'Import app modules inside the test (after startApp), never at the top of the file.'

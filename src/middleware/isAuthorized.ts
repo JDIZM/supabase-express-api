@@ -11,7 +11,7 @@ import {
   type Method,
 } from '@/helpers/permissions.ts'
 import { apiResponse } from '@/helpers/response.ts'
-import { accounts } from '@/schema.ts'
+import { accounts, uuidSchema } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { eq } from 'drizzle-orm'
 import type { NextFunction, Request, Response } from 'express'
@@ -234,6 +234,14 @@ export const isAuthorized = markAsAuthorizationGuard(
         )
 
         throw new Error(`Forbidden: Not the owner of the resource with id: ${req.params?.id}`)
+      }
+
+      // A malformed id would fail inside the membership query, and the error text would reach the
+      // reply. Refuse it here. Handlers rely on this check for the workspace id format.
+      if (workspaceId && !uuidSchema.safeParse(workspaceId).success) {
+        const response = apiResponse.error(HttpErrors.Forbidden())
+        res.status(response.code).json(response)
+        return
       }
 
       // Ensure the user is a member of the workspace and has the required role, using the resolved workspace id.

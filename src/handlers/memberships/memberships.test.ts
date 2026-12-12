@@ -277,44 +277,43 @@ describe('last admin', () => {
     expect(await roleOf(membershipId)).toBe('admin')
   })
 
-  it('given two admins, when each demotes the other at the same time, then one admin remains', async () => {
-    const first = await createAccount(ctx.db)
-    const workspaceA = await createWorkspace(ctx.db, first)
-    const second = await createAccount(ctx.db)
-    const secondMembership = await addMember(ctx.db, workspaceA, second, 'admin')
-    const [firstMembership] = (await rowsOf(workspaceA)).memberships.filter(
-      (m) => m.accountId === first
-    )
-    const demote = (caller: string, membershipId: string) =>
-      request(ctx.app)
-        .put(`/workspaces/${workspaceA}/members/${membershipId}/role`)
-        .set('Authorization', bearer(caller))
-        .send({ role: 'user' })
+  it.each([
+    {
+      name: 'demotes',
+      send: (workspaceId: string, membershipId: string) =>
+        request(ctx.app)
+          .put(`/workspaces/${workspaceId}/members/${membershipId}/role`)
+          .send({ role: 'user' }),
+    },
+    {
+      name: 'removes',
+      send: (workspaceId: string, membershipId: string) =>
+        request(ctx.app).delete(`/workspaces/${workspaceId}/members/${membershipId}`),
+    },
+  ])(
+    'given two admins, when each $name the other at the same time, then one admin remains',
+    async ({ send }) => {
+      // Five rounds: in the first, the two requests can run one after the other while the pool
+      // opens its second connection, so a single round can miss a missing lock.
+      for (let round = 0; round < 5; round++) {
+        const first = await createAccount(ctx.db)
+        const workspaceId = await createWorkspace(ctx.db, first)
+        const second = await createAccount(ctx.db)
+        const secondMembership = await addMember(ctx.db, workspaceId, second, 'admin')
+        const [firstMembership] = (await rowsOf(workspaceId)).memberships.filter(
+          (m) => m.accountId === first
+        )
 
-    await Promise.all([demote(first, secondMembership), demote(second, firstMembership!.uuid)])
+        await Promise.all([
+          send(workspaceId, secondMembership).set('Authorization', bearer(first)),
+          send(workspaceId, firstMembership!.uuid).set('Authorization', bearer(second)),
+        ])
 
-    const { memberships } = await rowsOf(workspaceA)
-    expect(memberships.filter((m) => m.role === 'admin')).toHaveLength(1)
-  })
-
-  it('given two admins, when each removes the other at the same time, then one admin remains', async () => {
-    const first = await createAccount(ctx.db)
-    const workspaceA = await createWorkspace(ctx.db, first)
-    const second = await createAccount(ctx.db)
-    const secondMembership = await addMember(ctx.db, workspaceA, second, 'admin')
-    const [firstMembership] = (await rowsOf(workspaceA)).memberships.filter(
-      (m) => m.accountId === first
-    )
-    const remove = (caller: string, membershipId: string) =>
-      request(ctx.app)
-        .delete(`/workspaces/${workspaceA}/members/${membershipId}`)
-        .set('Authorization', bearer(caller))
-
-    await Promise.all([remove(first, secondMembership), remove(second, firstMembership!.uuid)])
-
-    const { memberships } = await rowsOf(workspaceA)
-    expect(memberships.filter((m) => m.role === 'admin')).toHaveLength(1)
-  })
+        const { memberships } = await rowsOf(workspaceId)
+        expect(memberships.filter((m) => m.role === 'admin')).toHaveLength(1)
+      }
+    }
+  )
 })
 
 describe('workspace delete at the same time as a member change', () => {
@@ -332,7 +331,7 @@ describe('workspace delete at the same time as a member change', () => {
         request(ctx.app).delete(`/workspaces/${workspaceId}/members/${membershipId}`),
     },
   ])(
-    'given $name and a delete of the same workspace at once, then neither request fails with 500',
+    'given $name and a delete of the same workspace at once, then the delete succeeds and the change does not fail',
     async ({ change }) => {
       // Five rounds: with the locks taken in opposite orders, most rounds deadlock.
       for (let round = 0; round < 5; round++) {
@@ -345,12 +344,14 @@ describe('workspace delete at the same time as a member change', () => {
           'user'
         )
 
-        const responses = await Promise.all([
+        const [deleted, changed] = await Promise.all([
           request(ctx.app).delete(`/workspaces/${workspaceId}`).set('Authorization', bearer(admin)),
           change(workspaceId, membershipId).set('Authorization', bearer(admin)),
         ])
 
-        expect(responses.map((res) => res.status)).not.toContain(500)
+        expect(deleted.status).toBe(200)
+        // Before the delete: 200. During it: 404, the membership is gone. After it: 403.
+        expect([200, 403, 404]).toContain(changed.status)
       }
     }
   )

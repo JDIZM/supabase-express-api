@@ -5,69 +5,10 @@ import { vi } from 'vitest'
 // ---------------------------------------------------------------------------
 // Database-free setup for the signup tests (src/handlers/auth/auth.handlers.test.ts).
 //
-// The REAL route wiring and middleware run against an in-memory substitute for Postgres and
-// Supabase. The database mock ignores where(), so it cannot prove anything about which rows a
-// query reaches: tenant isolation tests use src/test-support/real-app.ts instead.
+// The REAL route wiring and middleware run with Supabase and the accounts insert faked. /signup
+// and /login are public, so no query reaches the database. Tests that need rows use
+// src/test-support/real-app.ts instead.
 // ---------------------------------------------------------------------------
-
-// accountId -> role, keyed by workspaceId. A bearer token IS the accountId for these tests
-// (see the verifyToken mock below), so tests can forge a caller identity directly.
-export const memberships = new Map<string, Map<string, 'admin' | 'user'>>()
-
-export function setMembership(
-  workspaceId: string,
-  accountId: string,
-  role: 'admin' | 'user'
-): void {
-  const forWorkspace = memberships.get(workspaceId) ?? new Map()
-  forWorkspace.set(accountId, role)
-  memberships.set(workspaceId, forWorkspace)
-}
-
-export function clearMemberships(): void {
-  memberships.clear()
-}
-
-vi.mock('@/handlers/auth/auth.methods.ts', () => ({
-  // The bearer token is the accountId directly — this suite is about authorization
-  // (isAuthenticated/isAuthorized), not about Supabase JWT verification itself.
-  verifyToken: vi.fn(async (token: string) => (token ? { sub: token } : null)),
-}))
-
-vi.mock('@/handlers/memberships/memberships.methods.ts', () => ({
-  isValidRole: (role: string) => role === 'admin' || role === 'user',
-  createMembership: vi.fn(
-    async (workspaceId: string, accountId: string, role: 'admin' | 'user') => {
-      setMembership(workspaceId, accountId, role)
-      return { uuid: randomUUID(), workspaceId, accountId, role, createdAt: new Date() }
-    }
-  ),
-  checkMembership: vi.fn(async (accountId: string, workspaceId: string) => {
-    const role = memberships.get(workspaceId)?.get(accountId)
-    return role ? [true, role] : [false, '']
-  }),
-}))
-
-vi.mock('@/handlers/workspaces/workspaces.methods.ts', () => ({
-  createDbWorkspace: vi.fn(async (workspace: { name: string; accountId: string }) => ({
-    uuid: randomUUID(),
-    name: workspace.name,
-    accountId: workspace.accountId,
-    description: null,
-    createdAt: new Date(),
-  })),
-}))
-
-vi.mock('@/handlers/profiles/profiles.methods.ts', () => ({
-  createDbProfile: vi.fn(
-    async (profile: { name: string; accountId: string; workspaceId: string }) => ({
-      uuid: randomUUID(),
-      ...profile,
-      createdAt: new Date(),
-    })
-  ),
-  getProfileById: vi.fn(async () => []),
-}))
 
 vi.mock('@/handlers/accounts/accounts.methods.ts', () => ({
   createDbAccount: vi.fn(async () => randomUUID()),
@@ -85,34 +26,8 @@ vi.mock('@/services/supabase.ts', () => ({
   getSupabaseAdmin: vi.fn(),
 }))
 
-// A dumb-but-sufficient stand-in for the Drizzle/Postgres client. The routes exercised in this
-// suite never reach a handler that needs real query results EXCEPT the account-status lookup
-// (which every authenticated route runs) and the workspace-creation transaction — both are
-// satisfied by an always-"active account exists" response.
-vi.mock('@/services/db/drizzle.ts', () => {
-  const chain = {
-    from: () => chain,
-    where: () => chain,
-    limit: async () => [{ status: 'active', uuid: 'stub-account' }],
-    execute: async () => [{ status: 'active', uuid: 'stub-account' }],
-    innerJoin: () => chain,
-    then: (resolve: (v: unknown[]) => unknown) => resolve([{ status: 'active' }]),
-  }
-
-  const db = {
-    select: () => chain,
-    insert: () => ({ values: () => ({ returning: async () => [{}] }) }),
-    update: () => ({ set: () => ({ where: () => ({ returning: async () => [{}] }) }) }),
-    delete: () => ({ where: async () => undefined }),
-    transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(db),
-    query: {
-      workspaces: { findFirst: vi.fn(async () => null) },
-      accounts: { findFirst: vi.fn(async () => null) },
-    },
-  }
-
-  return { db }
-})
+// Importing the routes reaches the db module, which connects at import time.
+vi.mock('@/services/db/drizzle.ts', () => ({ db: {} }))
 
 // Build the app under test using the REAL route + middleware wiring.
 export async function buildApp(): Promise<Application> {
@@ -126,5 +41,3 @@ export async function buildApp(): Promise<Application> {
   app.use(errorHandler)
   return app
 }
-
-export const bearer = (accountId: string): string => `Bearer ${accountId}`

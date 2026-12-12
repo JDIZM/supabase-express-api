@@ -60,7 +60,7 @@ describe('workspace routes', () => {
   })
 
   // The handlers do not check the workspace id format; they rely on this refusal.
-  it('given a member of A, when the workspace id in the path is not a UUID, then 403', async () => {
+  it('given a member of A, when the workspace id in the path is not a UUID, then 403 without the SQL text', async () => {
     const adminA = await createAccount(ctx.db)
     await createWorkspace(ctx.db, adminA)
 
@@ -69,6 +69,7 @@ describe('workspace routes', () => {
       .set('Authorization', bearer(adminA))
 
     expect(res.status).toBe(403)
+    expect(res.text).not.toContain('Failed query')
   })
 
   it('given a member of A, when reading workspace B, then 403', async () => {
