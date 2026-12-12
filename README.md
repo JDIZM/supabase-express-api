@@ -653,7 +653,7 @@ For better schema management, use [Supabase branching](https://supabase.com/docs
 
 A docker image can be built and deployed to a [container registry](https://docs.digitalocean.com/products/container-registry/getting-started/quickstart/). We can configure DigitalOcean to deploy the image once the registry updates using their [App Platform](https://docs.digitalocean.com/products/app-platform/)
 
-The following secrets will need to be added to Github Actions for a successful deployment to DigitalOcean.
+No workflow in this repository deploys to DigitalOcean. If you write one, it will need these GitHub Actions secrets.
 
 ### Environment variables for deployment
 
