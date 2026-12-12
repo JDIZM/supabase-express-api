@@ -381,7 +381,7 @@ registry.registerPath({
   path: '/workspaces/{id}',
   summary: 'Delete workspace',
   description:
-    'Delete a workspace and all its data. The caller must be an admin of the workspace and also the workspace owner or a super admin; any other admin gets 403. A super admin who is not an admin of the workspace gets 403 here and can use `DELETE /admin/workspaces/{id}` instead.',
+    'Delete a workspace and all its data. The caller must be an admin of the workspace and also the workspace owner or a super admin; any other admin gets 403. A super admin who is not an admin of the workspace gets 403.',
   security: [{ bearerAuth: [] }],
   tags: ['Workspaces'],
   request: {

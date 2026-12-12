@@ -592,7 +592,7 @@ How permissions work.
 A resource will have a permission level for each route method based on users role within the workspace. Workspace permissions can be defined in `./src/helpers/permissions.ts`.
 
 Workspace level permissions:
-Admin: Highest level of access to all resources within the workspace, except that only the workspace owner, or a SuperAdmin who is an admin of the workspace, can delete the workspace or demote or remove the owner. Any admin can promote the owner back to admin. A SuperAdmin who is not a member gets 403 on these routes and can use `DELETE /admin/workspaces/:id`. An owner can demote or remove themself when another admin exists. After that no other admin can delete the workspace until the owner is added back as an admin.
+Admin: Highest level of access to all resources within the workspace, except that only the workspace owner, or a SuperAdmin who is an admin of the workspace, can delete the workspace or demote or remove the owner. Any admin can promote the owner back to admin. A SuperAdmin who is not a member gets 403 on these routes. An owner can demote or remove themself when another admin exists. After that no other admin can delete the workspace until the owner is added back as an admin.
 User: Regular user with limited permissions.
 
 Resource level permissions:
