@@ -1,4 +1,4 @@
-import type { InferInsertModel, InferSelectModel } from 'drizzle-orm'
+import { sql, type InferInsertModel, type InferSelectModel } from 'drizzle-orm'
 import {
   boolean,
   index,
@@ -7,6 +7,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core'
@@ -146,6 +147,29 @@ export const workspaceMembershipSelectSchema = createSelectSchema(workspaceMembe
 
 export type WorkspaceMembershipInsertType = InferInsertModel<typeof workspaceMemberships>
 export type WorkspaceMembershipSelectType = InferSelectModel<typeof workspaceMemberships>
+
+// A person joins a workspace only by accepting an invitation, signed in with the invited email.
+export const workspaceInvitations = pgTable(
+  'workspace_invitations',
+  {
+    uuid: uuid('uuid').defaultRandom().primaryKey(),
+    workspaceId: uuid('workspace_id').notNull(),
+    email: text('email').notNull(), // stored in lower case
+    role: text('role', { enum: ['admin', 'user'] }).notNull(),
+    tokenHash: text('token_hash').notNull().unique(), // SHA-256 of the token; the token itself is never stored
+    status: text('status', { enum: ['pending', 'accepted', 'cancelled', 'expired'] })
+      .default('pending')
+      .notNull(),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: timestamp('created_at', { precision: 6, withTimezone: true }).defaultNow(),
+    expiresAt: timestamp('expires_at', { precision: 6, withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('invitations_one_pending_per_email')
+      .on(table.workspaceId, table.email)
+      .where(sql`${table.status} = 'pending'`),
+  ]
+).enableRLS()
 
 // Audit Log table for tracking admin operations and sensitive actions
 export const auditLogs = pgTable(

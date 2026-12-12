@@ -12,6 +12,7 @@ export const verifyToken = async (
   token: string
 ): Promise<{
   sub: string
+  email?: string
 } | null> => {
   try {
     const { data, error } = await supabase.auth.getClaims(token)
@@ -28,7 +29,7 @@ export const verifyToken = async (
       return null
     }
 
-    return { sub }
+    return { sub, email: data.claims.email }
   } catch (err) {
     logger.error({ err }, 'Token validation failed')
     return null

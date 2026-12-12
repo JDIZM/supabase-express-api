@@ -42,15 +42,31 @@ export const MembershipSchema = z
 
 // Custom schemas for API operations (not direct DB operations)
 // Use drizzle-zod as foundation but customize for API needs
-export const MemberCreateSchema = z
+export const InvitationCreateSchema = z
   .object({
-    email: z.email().describe('Email of existing account to add'),
+    email: z.email().describe('Email of the person to invite'),
     role: z
       .object(workspaceMembershipInsertSchema.shape)
-      .shape.role.describe('Role in the workspace'),
-    profileName: z.string().optional().describe('Profile name for the workspace'),
+      .shape.role.describe('Role in the workspace once they accept'),
   })
-  .openapi('MemberCreate')
+  .openapi('InvitationCreate')
+
+export const InvitationAcceptSchema = z
+  .object({
+    token: z.string().min(1).describe('The token returned when the invitation was created'),
+  })
+  .openapi('InvitationAccept')
+
+export const InvitationSchema = z
+  .object({
+    uuid: z.uuid(),
+    email: z.email(),
+    role: z.enum(['admin', 'user']),
+    status: z.enum(['pending', 'accepted', 'cancelled', 'expired']),
+    createdAt: z.string().nullable(),
+    expiresAt: z.string(),
+  })
+  .openapi('Invitation')
 
 export const ProfileUpdateSchema = z
   .object(profileInsertSchema.shape)

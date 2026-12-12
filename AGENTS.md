@@ -50,6 +50,7 @@ pnpm studio           # drizzle-kit studio
 - **workspaces** — belong to accounts; house profiles
 - **profiles** — per-workspace user presence, linked back to an account
 - **workspace_memberships** — role-based (`admin`/`user`) membership per workspace
+- **workspace_invitations** — the only way in: a person joins by accepting, signed in with the invited email
 - **audit_logs** — write-once event trail
 
 UUID PKs, `created_at` timestamps on every table.
