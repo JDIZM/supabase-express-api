@@ -380,7 +380,8 @@ registry.registerPath({
   method: 'delete',
   path: '/workspaces/{id}',
   summary: 'Delete workspace',
-  description: 'Delete a workspace and all its data (Admin only)',
+  description:
+    'Delete a workspace and all its data. The caller must be an admin of the workspace and also the workspace owner or a super admin; any other admin gets 403.',
   security: [{ bearerAuth: [] }],
   tags: ['Workspaces'],
   request: {
@@ -477,7 +478,8 @@ registry.registerPath({
   method: 'put',
   path: '/workspaces/{id}/members/{memberId}/role',
   summary: 'Update member role',
-  description: "Update a workspace member's role (Admin only)",
+  description:
+    "Update a workspace member's role (Admin only). Changing the workspace owner's role also needs the owner or a super admin; any other admin gets 403.",
   security: [{ bearerAuth: [] }],
   tags: ['Members'],
   request: {
@@ -513,7 +515,8 @@ registry.registerPath({
   method: 'delete',
   path: '/workspaces/{id}/members/{memberId}',
   summary: 'Remove workspace member',
-  description: 'Remove a member from the workspace (Admin only)',
+  description:
+    'Remove a member from the workspace (Admin only). Removing the workspace owner also needs the owner or a super admin; any other admin gets 403.',
   security: [{ bearerAuth: [] }],
   tags: ['Members'],
   request: {

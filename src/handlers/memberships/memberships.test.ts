@@ -291,7 +291,7 @@ describe('last admin', () => {
         request(ctx.app).delete(`/workspaces/${workspaceId}/members/${membershipId}`),
     },
   ])(
-    'given two admins, when each $name the other at the same time, then one admin remains',
+    'given two admins, when the owner $name the other and themself at the same time, then one admin remains',
     async ({ send }) => {
       // Five rounds: in the first, the two requests can run one after the other while the pool
       // opens its second connection, so a single round can miss a missing lock.
@@ -304,9 +304,10 @@ describe('last admin', () => {
           (m) => m.accountId === first
         )
 
+        // The owner makes both changes: a second admin cannot change the owner's membership.
         await Promise.all([
           send(workspaceId, secondMembership).set('Authorization', bearer(first)),
-          send(workspaceId, firstMembership!.uuid).set('Authorization', bearer(second)),
+          send(workspaceId, firstMembership!.uuid).set('Authorization', bearer(first)),
         ])
 
         const { memberships } = await rowsOf(workspaceId)

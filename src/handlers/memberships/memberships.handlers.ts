@@ -1,5 +1,6 @@
 import { MemberCreateSchema, MemberRoleUpdateSchema } from '@/docs/openapi-schemas.ts'
 import { createDbProfile } from '@/handlers/profiles/profiles.methods.ts'
+import { assertActsAsOwner } from '@/handlers/workspaces/workspaces.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { asyncHandler, getSingleParam } from '@/helpers/request.ts'
@@ -13,10 +14,16 @@ import { checkMembership, createMembership, isValidRole } from './memberships.me
 /**
  * Lock the workspace row, then read the membership in that workspace. Membership changes in one
  * workspace then run one at a time, so two requests cannot both pass the last-admin check.
+ * A change to the owner's membership needs the owner or a super admin.
  */
-async function lockMembership(tx: DbTransaction, workspaceId: string, memberId: string) {
-  await tx
-    .select({ uuid: workspaces.uuid })
+async function lockMembership(
+  tx: DbTransaction,
+  workspaceId: string,
+  memberId: string,
+  callerId: string | undefined
+) {
+  const [workspace] = await tx
+    .select({ uuid: workspaces.uuid, accountId: workspaces.accountId })
     .from(workspaces)
     .where(eq(workspaces.uuid, workspaceId))
     .for('update')
@@ -33,6 +40,10 @@ async function lockMembership(tx: DbTransaction, workspaceId: string, memberId: 
 
   if (!membership) {
     throw HttpErrors.NotFound('Membership')
+  }
+
+  if (membership.accountId === workspace?.accountId) {
+    await assertActsAsOwner(tx, workspace.accountId, callerId)
   }
 
   return membership
@@ -216,7 +227,7 @@ export const addWorkspaceMember = asyncHandler(
 /**
  * PUT /workspaces/:id/members/:memberId/role
  * Update a member's role in the workspace
- * Requires: Admin role in the workspace
+ * Requires: Admin role in the workspace; changing the owner's role also needs the owner or a super admin
  * Body: { role: "admin" | "user" }
  */
 export const updateMemberRole = asyncHandler(async (req: Request, res: Response): Promise<void> => {
@@ -261,7 +272,7 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
   }
 
   const updatedMembership = await db.transaction(async (tx) => {
-    const membership = await lockMembership(tx, workspaceId, memberId)
+    const membership = await lockMembership(tx, workspaceId, memberId, req.accountId)
 
     if (membership.role === 'admin' && role === 'user') {
       await assertNotLastAdmin(tx, workspaceId)
@@ -288,7 +299,7 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
 /**
  * DELETE /workspaces/:id/members/:memberId
  * Remove a member from the workspace
- * Requires: Admin role in the workspace
+ * Requires: Admin role in the workspace; removing the owner also needs the owner or a super admin
  */
 export const removeMember = asyncHandler(async (req: Request, res: Response): Promise<void> => {
   // See getWorkspaceMembers above: req.workspaceId is the resolved, isAuthorized-verified id.
@@ -313,7 +324,7 @@ export const removeMember = asyncHandler(async (req: Request, res: Response): Pr
   }
 
   await db.transaction(async (tx) => {
-    const membershipToRemove = await lockMembership(tx, workspaceId, memberId)
+    const membershipToRemove = await lockMembership(tx, workspaceId, memberId, req.accountId)
 
     if (membershipToRemove.role === 'admin') {
       await assertNotLastAdmin(tx, workspaceId)

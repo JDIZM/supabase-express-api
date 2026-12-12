@@ -49,14 +49,14 @@ This template provides a robust foundation for building scalable APIs with:
 - `GET /workspaces/:id` - Get workspace details with members
 - `PATCH /workspaces/:id` - Update workspace (Admin only)
 - `PATCH /workspaces/:id/profile` - Update your profile in workspace
-- `DELETE /workspaces/:id` - Delete workspace (Admin only)
+- `DELETE /workspaces/:id` - Delete workspace (Admin who is the owner or a SuperAdmin; other admins get 403)
 
 #### Workspace Members
 
 - `GET /workspaces/:id/members` - List workspace members
 - `POST /workspaces/:id/members` - Add member (Admin only)
-- `PUT /workspaces/:id/members/:memberId/role` - Update member role (Admin only)
-- `DELETE /workspaces/:id/members/:memberId` - Remove member (Admin only)
+- `PUT /workspaces/:id/members/:memberId/role` - Update member role (Admin only; changing the owner's role needs the owner or a SuperAdmin)
+- `DELETE /workspaces/:id/members/:memberId` - Remove member (Admin only; removing the owner needs the owner or a SuperAdmin)
 
 #### Admin Routes (SuperAdmin only)
 
@@ -592,11 +592,11 @@ How permissions work.
 A resource will have a permission level for each route method based on users role within the workspace. Workspace permissions can be defined in `./src/helpers/permissions.ts`.
 
 Workspace level permissions:
-Admin: Highest level of access to all resources within the workspace.
+Admin: Highest level of access to all resources within the workspace, except that only the workspace owner or a SuperAdmin can delete the workspace or change or remove the owner's membership.
 User: Regular user with limited permissions.
 
 Resource level permissions:
-Owner: Has access to their own resources
+Owner: Has access to their own resources. The owner of a workspace is the account in `workspaces.account_id`, the account that created it. Ownership cannot be transferred.
 
 Account level permissions:
 SuperAdmin: Has access to all super only resources.

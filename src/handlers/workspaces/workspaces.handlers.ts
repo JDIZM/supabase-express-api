@@ -13,7 +13,7 @@ import { and, eq } from 'drizzle-orm'
 import type { Request, Response } from 'express'
 import { createMembership } from '../memberships/memberships.methods.ts'
 import { createDbProfile } from '../profiles/profiles.methods.ts'
-import { createDbWorkspace } from './workspaces.methods.ts'
+import { assertActsAsOwner, createDbWorkspace } from './workspaces.methods.ts'
 
 /**
  * Creates a new workspace for the current account and
@@ -274,8 +274,8 @@ export async function inviteMembers(_req: Request, res: Response): Promise<void>
 
 /**
  * DELETE /workspaces/:id
- * Delete a workspace (admin only)
- * Requires: Admin role in the workspace
+ * Delete a workspace (owner or super admin only)
+ * Requires: Admin role in the workspace, and being the owner or a super admin
  */
 export const deleteWorkspace = asyncHandler(async (req: Request, res: Response): Promise<void> => {
   // See fetchWorkspace above: req.workspaceId is the resolved, isAuthorized-verified id.
@@ -308,6 +308,8 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
       .from(workspaces)
       .where(eq(workspaces.uuid, workspaceId))
       .for('update')
+
+    await assertActsAsOwner(tx, workspace.accountId, req.accountId)
 
     // Delete all profiles in the workspace
     await tx.delete(profiles).where(eq(profiles.workspaceId, workspaceId))
