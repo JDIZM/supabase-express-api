@@ -720,7 +720,7 @@ registry.registerPath({
       },
     },
     409: {
-      description: 'A pending invitation already exists for this email',
+      description: 'A pending invitation already exists for this email, or it belongs to a member',
       content: {
         'application/json': {
           schema: ErrorResponseSchema,
@@ -812,7 +812,8 @@ registry.registerPath({
       },
     },
     400: {
-      description: 'The invitation has expired or is no longer pending',
+      description:
+        'The invitation has expired, is no longer pending, or its inviter is no longer an admin',
       content: {
         'application/json': {
           schema: ErrorResponseSchema,
