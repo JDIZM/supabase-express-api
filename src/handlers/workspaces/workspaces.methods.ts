@@ -38,6 +38,29 @@ export const createDbWorkspace = async (
 }
 
 /**
+ * Lock the workspace row for the rest of the transaction. Every change to who is in a workspace
+ * takes this lock first, so the changes run one at a time and a workspace delete cannot interleave
+ * with them (a row added during a delete would outlive the workspace). One order, so no deadlock.
+ * Returns the owner's account id.
+ */
+export async function lockWorkspace(
+  tx: DbTransaction,
+  workspaceId: string
+): Promise<{ accountId: string }> {
+  const [workspace] = await tx
+    .select({ accountId: workspaces.accountId })
+    .from(workspaces)
+    .where(eq(workspaces.uuid, workspaceId))
+    .for('update')
+
+  if (!workspace) {
+    throw HttpErrors.NotFound('Workspace')
+  }
+
+  return workspace
+}
+
+/**
  * Only the owner (the account in workspaces.account_id) or a super admin passes. Admin role alone
  * is not enough. Call it inside the transaction that holds the workspace lock.
  */

@@ -1,5 +1,5 @@
 import { MemberRoleUpdateSchema } from '@/docs/openapi-schemas.ts'
-import { assertActsAsOwner } from '@/handlers/workspaces/workspaces.methods.ts'
+import { assertActsAsOwner, lockWorkspace } from '@/handlers/workspaces/workspaces.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { asyncHandler, getSingleParam } from '@/helpers/request.ts'
@@ -9,7 +9,6 @@ import {
   uuidSchema,
   workspaceInvitations,
   workspaceMemberships,
-  workspaces,
 } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import type { DbTransaction } from '@/types/database.ts'
@@ -30,11 +29,7 @@ async function lockMembership(
   callerId: string | undefined,
   guardOwner: boolean
 ) {
-  const [workspace] = await tx
-    .select({ accountId: workspaces.accountId })
-    .from(workspaces)
-    .where(eq(workspaces.uuid, workspaceId))
-    .for('update')
+  const workspace = await lockWorkspace(tx, workspaceId)
 
   const [membership] = await tx
     .select()
@@ -50,7 +45,7 @@ async function lockMembership(
     throw HttpErrors.NotFound('Membership')
   }
 
-  if (guardOwner && membership.accountId === workspace?.accountId) {
+  if (guardOwner && membership.accountId === workspace.accountId) {
     await assertActsAsOwner(tx, workspace.accountId, callerId)
   }
 

@@ -2,18 +2,12 @@ import { createHash, randomBytes } from 'node:crypto'
 import { InvitationAcceptSchema, InvitationCreateSchema } from '@/docs/openapi-schemas.ts'
 import { createMembership } from '@/handlers/memberships/memberships.methods.ts'
 import { createDbProfile } from '@/handlers/profiles/profiles.methods.ts'
+import { lockWorkspace } from '@/handlers/workspaces/workspaces.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { asyncHandler, getSingleParam } from '@/helpers/request.ts'
 import { apiResponse } from '@/helpers/response.ts'
-import {
-  accounts,
-  uuidSchema,
-  workspaceInvitations,
-  workspaceMemberships,
-  workspaces,
-} from '@/schema.ts'
+import { accounts, uuidSchema, workspaceInvitations, workspaceMemberships } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
-import type { DbTransaction } from '@/types/database.ts'
 import { and, asc, eq, gt, lte, sql } from 'drizzle-orm'
 import type { Request, Response } from 'express'
 
@@ -30,23 +24,6 @@ const invitationColumns = {
   status: workspaceInvitations.status,
   createdAt: workspaceInvitations.createdAt,
   expiresAt: workspaceInvitations.expiresAt,
-}
-
-/**
- * Lock the workspace row, as role change, removal and workspace delete do, so a write here and a
- * workspace delete run one after the other. Without it, a row added during a delete outlives the
- * workspace.
- */
-async function lockWorkspace(tx: DbTransaction, workspaceId: string): Promise<void> {
-  const [workspace] = await tx
-    .select({ uuid: workspaces.uuid })
-    .from(workspaces)
-    .where(eq(workspaces.uuid, workspaceId))
-    .for('update')
-
-  if (!workspace) {
-    throw HttpErrors.NotFound('Workspace')
-  }
 }
 
 /**
