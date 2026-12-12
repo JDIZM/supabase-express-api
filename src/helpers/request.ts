@@ -1,22 +1,6 @@
 import type { NextFunction, Request, Response } from 'express'
 
 /**
- * Extract IP address from request headers
- * Handles various proxy headers and formats
- */
-export function getIpFromRequest(req: Request): string | undefined {
-  const ips =
-    req.headers['cf-connecting-ip'] ??
-    req.headers['x-real-ip'] ??
-    req.headers['x-forwarded-for'] ??
-    req.ip ??
-    ''
-
-  const result = ips instanceof Array ? ips : ips.split(',')
-  return result[0]?.trim()
-}
-
-/**
  * Express 5's ParamsDictionary types every param value as `string | string[]` (path-to-regexp v8
  * supports repeating params like `:id+`/`:id*`, which capture arrays). None of this API's routes
  * use repeating params, so a param arriving as an array can only mean a malformed/unexpected

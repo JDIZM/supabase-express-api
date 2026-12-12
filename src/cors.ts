@@ -1,3 +1,4 @@
+import { HttpErrors } from './helpers/Http.ts'
 import { logger } from './helpers/index.ts'
 
 export const whitelist: RegExp[] = [
@@ -20,7 +21,7 @@ export const corsOptions = {
     if (isOriginAllowed) {
       callback(null, true)
     } else {
-      callback(new Error('Not allowed by CORS'))
+      callback(HttpErrors.Forbidden('Origin not allowed'))
     }
   },
 }

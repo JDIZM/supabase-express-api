@@ -4,6 +4,7 @@ import express from 'express'
 import helmet from 'helmet'
 import { randomUUID } from 'node:crypto'
 import { pinoHttp } from 'pino-http'
+import { config } from './config.ts'
 import { corsOptions } from './cors.ts'
 import { setupSwagger } from './docs/swagger.ts'
 import { logger, permissions } from './helpers/index.ts'
@@ -19,6 +20,9 @@ import type { Request, Response } from 'express'
 
 export const app = express()
 
+// false, not 0: express-rate-limit warns about an unexpected X-Forwarded-For only when it is false.
+app.set('trust proxy', config.trustProxy || false)
+
 app.use(
   helmet({
     contentSecurityPolicy: false,
@@ -31,8 +35,9 @@ app.use(cookieParser())
 app.use(
   pinoHttp({
     logger: logger,
-    // Logs every request.
+    // Logs every request. A 500 is logged here once, at error, with errorHandler's error.
     autoLogging: true,
+    customLogLevel: (_req, res, err) => (err || res.statusCode >= 500 ? 'error' : 'info'),
     genReqId: (req) => req.headers['x-request-id'] || randomUUID(),
     customProps: (req: Request, _res) => ({
       accountId: req.accountId,
@@ -47,9 +52,8 @@ app.use(express.urlencoded({ extended: true }))
 // parse application/json
 app.use(express.json())
 
-// Apply CORS middleware to all routes before defining them
+// Apply CORS middleware to all routes before defining them. It also answers pre-flight requests.
 app.use(cors(corsOptions))
-app.options(/.*/, cors(corsOptions)) // Pre-flight requests
 
 // Apply standard rate limiting to all routes
 app.use(standardRateLimit)

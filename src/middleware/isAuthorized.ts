@@ -1,6 +1,6 @@
 import { checkMembership } from '@/handlers/memberships/memberships.methods.ts'
 import { getProfileById } from '@/handlers/profiles/profiles.methods.ts'
-import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
+import { HttpError, HttpErrors } from '@/helpers/Http.ts'
 import type { Route } from '@/helpers/index.ts'
 import { logger, permissions } from '@/helpers/index.ts'
 import { getSingleParam } from '@/helpers/request.ts'
@@ -168,15 +168,15 @@ export const isAuthorized = markAsAuthorizationGuard(
           .execute()
 
         if (!account) {
-          throw new Error('DB User not found')
+          logger.warn({ routeKey, accountId }, 'isAuthorized: Account not found')
+          throw HttpErrors.Forbidden()
         }
 
         const { isSuperAdmin } = account
 
         if (!isSuperAdmin) {
-          logger.error({ routeKey, accountId, workspaceId }, 'isAuthorized: Not a super admin')
-
-          throw new Error(`Forbidden: account id: ${accountId} is not a super admin`)
+          logger.warn({ routeKey, accountId, workspaceId }, 'isAuthorized: Not a super admin')
+          throw HttpErrors.Forbidden()
         }
 
         logger.debug(
@@ -228,12 +228,11 @@ export const isAuthorized = markAsAuthorizationGuard(
           return next()
         }
 
-        logger.error(
+        logger.warn(
           { accountId, resourceId, routeKey, workspaceId },
           'isAuthorized: Not the owner of the resource'
         )
-
-        throw new Error(`Forbidden: Not the owner of the resource with id: ${req.params?.id}`)
+        throw HttpErrors.Forbidden()
       }
 
       // A malformed id would fail inside the membership query, and the error text would reach the
@@ -251,7 +250,8 @@ export const isAuthorized = markAsAuthorizationGuard(
         logger.debug({ isMember, role }, 'isAuthorized: checkMembership')
 
         if (!isMember) {
-          throw new Error(`Forbidden: Not a member of the workspace with id: ${workspaceId}`)
+          logger.warn({ routeKey, accountId, workspaceId }, 'isAuthorized: Not a member')
+          throw HttpErrors.Forbidden()
         }
 
         if (isMember && (resourcePermission.includes(role) || role === ROLES.Admin)) {
@@ -263,8 +263,10 @@ export const isAuthorized = markAsAuthorizationGuard(
       res.status(response.code).json(response)
       return
     } catch (err) {
-      const response = apiResponse.error(err as Error, HttpStatusCode.FORBIDDEN)
+      // Anything but a deliberate denial is a fault: errorHandler makes it a 500 and reports it.
+      if (!(err instanceof HttpError)) return next(err)
 
+      const response = apiResponse.error(err)
       res.status(response.code).json(response)
       return
     }

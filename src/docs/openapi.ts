@@ -186,7 +186,9 @@ registry.registerPath({
   method: 'post',
   path: '/signup',
   summary: 'User registration',
-  description: 'Create a new user account',
+  description:
+    'Start a signup. The reply is the same for a new and a registered email, so it does not say ' +
+    'whether an account was created.',
   tags: ['Authentication'],
   request: {
     body: {
@@ -199,11 +201,11 @@ registry.registerPath({
   },
   responses: {
     200: {
-      description: 'Account created successfully',
+      description: 'Signup received. A registered email gets the same reply as a new one.',
       content: {
         'application/json': {
           schema: SuccessResponseSchema.extend({
-            data: z.string().describe('Confirmation message'),
+            data: z.string().describe('Always "Signup received"'),
           }),
         },
       },
@@ -218,6 +220,14 @@ registry.registerPath({
     },
     401: {
       description: 'Unable to sign up',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
+    500: {
+      description: 'The account could not be created',
       content: {
         'application/json': {
           schema: ErrorResponseSchema,

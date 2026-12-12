@@ -90,6 +90,10 @@ Request IDs come from `x-request-id` (or generated via `randomUUID()`) in `pinoH
 2. Use `validateRequest({ body, params, query })` instead of inline `safeParse` in the handler.
 3. Throw `HttpErrors.<Kind>(...)` for expected failures — `errorHandler` formats the response.
 4. Use `apiResponse.success(...)` / `apiResponse.error(...)` for the response envelope.
+5. Register the route directly on `app` with `isAuthorized` and add a permissions entry. A public
+   route also goes through `isAuthorized`, with `{ permissions: {}, authenticated: false }`.
+   Startup fails for a route without `isAuthorized` (only `GET /health`, `GET /docs` and
+   `GET /openapi.json` may skip it) and for an `express.Router()` or sub-app mounted with `app.use`.
 
 ### Secrets & environment
 

@@ -208,6 +208,16 @@ or `test`.
 
 To read the SQL of one query without running it, call `.toSQL()` on the query.
 
+### Startup settings
+
+- `NODE_ENV` must be `development`, `production` or `test`, in the shell or in `.env`. Startup
+  fails when it is not set. A value in the shell wins over `.env`. `NODE_ENV=production` set only
+  in `.env` still turns on the production checks.
+- `LOG_LEVEL` is one of pino's levels. The default is `info` in production and `debug` otherwise.
+- `TRUST_PROXY` is the number of proxies in front of the app, for example `1` behind one load
+  balancer. The default `0` trusts none. Without it, the rate limiter counts every client behind
+  the proxy as one address.
+
 ### Debugging
 
 This project includes VS Code debugging configurations for TypeScript development.
@@ -572,8 +582,9 @@ docker build . --tag node-express --platform linux/amd64
 # or build a specific stage eg dev
 docker build . --target dev --tag node-express
 
-# start the docker container
-docker run -d -p 4000:4000 node-express
+# start the docker container with the settings in .env. -e wins over --env-file, so the prod image
+# runs in production even when .env says development.
+docker run -d -p 4000:4000 --env-file .env -e NODE_ENV=production node-express
 
 # view it running on localhost
 curl localhost:4000
@@ -604,6 +615,19 @@ Owner: Has access to their own resources. The owner of a workspace is the accoun
 
 Account level permissions:
 SuperAdmin: Has access to all super only resources.
+
+### Adding a route
+
+Register every route directly on `app` (in `src/routes/`) with `isAuthorized`, and add its path and
+methods to the map in `src/helpers/permissions.ts`. Startup fails if a route skips `isAuthorized`
+or has no entry. Only `GET /health`, `GET /docs` and `GET /openapi.json` may skip it.
+
+A public route still goes through `isAuthorized`. Give it an entry that needs no sign-in, as
+`/login` and `/signup` have: `{ permissions: {}, authenticated: false }`.
+
+Startup also fails for an `express.Router()` or a sub-app mounted with `app.use`, because the check
+cannot see the routes inside it. The check does not cover a handler mounted with `app.use` that
+answers requests itself, or a route added after startup.
 
 ### Workspace Authorization Pattern
 
