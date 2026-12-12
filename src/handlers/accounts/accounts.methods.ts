@@ -41,7 +41,7 @@ export async function createDbAccount(
  * @returns The account object.
  */
 export async function getAccountById(accountId: string): Promise<AccountSelectType[]> {
-  const validationResult = uuidSchema.safeParse({ uuid: accountId })
+  const validationResult = uuidSchema.safeParse(accountId)
   if (!validationResult.success) {
     throw new Error(`Invalid account ID: ${validationResult.error.message}`)
   }
@@ -69,7 +69,7 @@ export async function getAccountById(accountId: string): Promise<AccountSelectTy
 export async function getAccountWithRelations(
   accountId: string
 ): Promise<AccountWithRelations | null> {
-  const validationResult = uuidSchema.safeParse({ uuid: accountId })
+  const validationResult = uuidSchema.safeParse(accountId)
   if (!validationResult.success) {
     throw new Error(`Invalid account ID: ${validationResult.error.message}`)
   }

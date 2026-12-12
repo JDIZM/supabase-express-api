@@ -1,0 +1,148 @@
+import { randomUUID } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import { migrate } from 'drizzle-orm/node-postgres/migrator'
+import pg from 'pg'
+import { vi } from 'vitest'
+import { accounts, profiles, workspaceMemberships, workspaces } from '@/schema.ts'
+
+// ---------------------------------------------------------------------------
+// The real Express app on a real, empty Postgres database that the real migration chain
+// (drizzle/) builds. Only the Supabase client is stubbed: the bearer token IS the account id, so a
+// test can act as any account it created, except REJECTED_TOKEN, which fails verification.
+// ---------------------------------------------------------------------------
+
+vi.mock('@/services/supabase.ts', () => ({
+  supabase: {
+    auth: {
+      // The rejected token also returns claims, so a verifier that ignores the error lets it in.
+      getClaims: async (token: string) => ({
+        data: { claims: { sub: token } },
+        error: token === REJECTED_TOKEN ? new Error('invalid JWT') : null,
+      }),
+      // /login and /signup reach these. Failing keeps the tests off the network.
+      signInWithPassword: async () => ({ data: {}, error: new Error('stubbed') }),
+      signUp: async () => ({ data: {}, error: new Error('stubbed') }),
+    },
+  },
+  getSupabaseAdmin: () => {
+    throw new Error('getSupabaseAdmin is not available in tests')
+  },
+}))
+
+export const REJECTED_TOKEN = 'rejected-token'
+
+type App = (typeof import('@/app.ts'))['app']
+type Db = (typeof import('@/services/db/drizzle.ts'))['db']
+
+const connection = {
+  host: process.env.POSTGRES_HOST || 'localhost',
+  port: Number(process.env.POSTGRES_PORT || 5432),
+  user: process.env.POSTGRES_USER || 'postgres',
+  password: process.env.POSTGRES_PASSWORD || 'postgres',
+}
+
+/**
+ * Create an empty database, apply every migration, then import the app against it.
+ * Call once per test file (beforeAll), and call stop() in afterAll.
+ */
+export async function startApp(): Promise<{ app: App; db: Db; stop: () => Promise<void> }> {
+  const admin = new pg.Client({ ...connection, database: 'postgres' })
+  try {
+    await admin.connect()
+  } catch (err) {
+    throw new Error(
+      `These tests need Postgres at ${connection.host}:${connection.port} (set POSTGRES_HOST, ` +
+        'POSTGRES_PORT, POSTGRES_USER, POSTGRES_PASSWORD). Start one with: docker run -d --rm ' +
+        '-p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:17-alpine. ' +
+        `Cause: ${(err as NodeJS.ErrnoException).code || (err as Error).message}`,
+      { cause: err }
+    )
+  }
+
+  const database = `test_${randomUUID().replaceAll('-', '')}`
+  await admin.query(`create database ${database}`)
+
+  const client = new pg.Client({ ...connection, database })
+  await client.connect()
+  await migrate(drizzle(client), {
+    migrationsFolder: fileURLToPath(new URL('../../drizzle', import.meta.url)),
+  })
+  await client.end()
+
+  // Set every connection variable, so a developer's .env (loaded by src/config.ts) cannot point
+  // the app at a different server from the one that holds this database.
+  Object.assign(process.env, {
+    POSTGRES_HOST: connection.host,
+    POSTGRES_PORT: String(connection.port),
+    POSTGRES_USER: connection.user,
+    POSTGRES_PASSWORD: connection.password,
+    POSTGRES_DB: database,
+    // Required by src/config.ts; never used, because the Supabase client is stubbed above.
+    SUPABASE_PUBLISHABLE_KEY: 'stubbed',
+  })
+
+  const { app } = await import('@/app.ts')
+  const { db } = await import('@/services/db/drizzle.ts')
+
+  // A test file that imports an app module at the top loads src/config.ts (and .env) before this
+  // function runs, and the app then uses that database. Stop before a test writes to it.
+  const { rows } = await db.$client.query('select current_database() as name')
+  if (rows[0]?.name !== database) {
+    await db.$client.end()
+    await admin.query(`drop database ${database} with (force)`)
+    await admin.end()
+    throw new Error(
+      `The app is connected to database "${rows[0]?.name}", not the test database "${database}". ` +
+        'Import app modules inside the test (after startApp), never at the top of the file.'
+    )
+  }
+
+  return {
+    app,
+    db,
+    stop: async () => {
+      await db.$client.end()
+      await admin.query(`drop database ${database} with (force)`)
+      await admin.end()
+    },
+  }
+}
+
+export const bearer = (accountId: string): string => `Bearer ${accountId}`
+
+export async function createAccount(
+  db: Db,
+  { email = `${randomUUID()}@example.com`, isSuperAdmin = false } = {}
+): Promise<string> {
+  const [account] = await db
+    .insert(accounts)
+    .values({ fullName: 'Test User', email, isSuperAdmin })
+    .returning()
+  return account!.uuid
+}
+
+/** A workspace with the given account as its first admin. */
+export async function createWorkspace(db: Db, adminId: string): Promise<string> {
+  const [workspace] = await db
+    .insert(workspaces)
+    .values({ name: 'Test Workspace', accountId: adminId })
+    .returning()
+  await addMember(db, workspace!.uuid, adminId, 'admin')
+  return workspace!.uuid
+}
+
+/** A membership and its profile, as the add-member endpoint creates them. Returns the membership id. */
+export async function addMember(
+  db: Db,
+  workspaceId: string,
+  accountId: string,
+  role: 'admin' | 'user'
+): Promise<string> {
+  const [membership] = await db
+    .insert(workspaceMemberships)
+    .values({ workspaceId, accountId, role })
+    .returning()
+  await db.insert(profiles).values({ name: 'Test Profile', workspaceId, accountId })
+  return membership!.uuid
+}

@@ -32,7 +32,7 @@ export const getAccount = asyncHandler(async (req: Request, res: Response): Prom
     return
   }
 
-  const validationResult = uuidSchema.safeParse({ uuid: accountId })
+  const validationResult = uuidSchema.safeParse(accountId)
 
   if (!validationResult.success) {
     const response = apiResponse.error(

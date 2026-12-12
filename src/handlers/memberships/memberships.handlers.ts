@@ -3,11 +3,51 @@ import { createDbProfile } from '@/handlers/profiles/profiles.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { asyncHandler, getSingleParam } from '@/helpers/request.ts'
-import { accounts, profiles, uuidSchema, workspaceMemberships } from '@/schema.ts'
+import { accounts, profiles, uuidSchema, workspaceMemberships, workspaces } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
+import type { DbTransaction } from '@/types/database.ts'
 import { and, eq } from 'drizzle-orm'
 import type { Request, Response } from 'express'
 import { checkMembership, createMembership, isValidRole } from './memberships.methods.ts'
+
+/**
+ * Lock the workspace row, then read the membership in that workspace. Membership changes in one
+ * workspace then run one at a time, so two requests cannot both pass the last-admin check.
+ */
+async function lockMembership(tx: DbTransaction, workspaceId: string, memberId: string) {
+  await tx
+    .select({ uuid: workspaces.uuid })
+    .from(workspaces)
+    .where(eq(workspaces.uuid, workspaceId))
+    .for('update')
+
+  const [membership] = await tx
+    .select()
+    .from(workspaceMemberships)
+    .where(
+      and(
+        eq(workspaceMemberships.uuid, memberId),
+        eq(workspaceMemberships.workspaceId, workspaceId)
+      )
+    )
+
+  if (!membership) {
+    throw HttpErrors.NotFound('Membership')
+  }
+
+  return membership
+}
+
+async function assertNotLastAdmin(tx: DbTransaction, workspaceId: string): Promise<void> {
+  const admins = await tx.$count(
+    workspaceMemberships,
+    and(eq(workspaceMemberships.workspaceId, workspaceId), eq(workspaceMemberships.role, 'admin'))
+  )
+
+  if (admins <= 1) {
+    throw HttpErrors.BadRequest('Cannot remove the last admin from the workspace')
+  }
+}
 
 export const createMembershipHandler = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
@@ -34,15 +74,6 @@ export const getWorkspaceMembers = asyncHandler(
 
     if (!workspaceId) {
       const response = apiResponse.error(HttpErrors.MissingParameter('Workspace ID'))
-      res.status(response.code).send(response)
-      return
-    }
-
-    const workspaceValidation = uuidSchema.safeParse({ uuid: workspaceId })
-    if (!workspaceValidation.success) {
-      const response = apiResponse.error(
-        HttpErrors.ValidationFailed(`Invalid workspace ID: ${workspaceValidation.error.message}`)
-      )
       res.status(response.code).send(response)
       return
     }
@@ -113,15 +144,6 @@ export const addWorkspaceMember = asyncHandler(
 
     if (!workspaceId) {
       const response = apiResponse.error(HttpErrors.MissingParameter('Workspace ID'))
-      res.status(response.code).send(response)
-      return
-    }
-
-    const workspaceValidation = uuidSchema.safeParse({ uuid: workspaceId })
-    if (!workspaceValidation.success) {
-      const response = apiResponse.error(
-        HttpErrors.ValidationFailed(`Invalid workspace ID: ${workspaceValidation.error.message}`)
-      )
       res.status(response.code).send(response)
       return
     }
@@ -221,16 +243,7 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
     return
   }
 
-  const workspaceValidation = uuidSchema.safeParse({ uuid: workspaceId })
-  if (!workspaceValidation.success) {
-    const response = apiResponse.error(
-      HttpErrors.ValidationFailed(`Invalid workspace ID: ${workspaceValidation.error.message}`)
-    )
-    res.status(response.code).send(response)
-    return
-  }
-
-  const memberValidation = uuidSchema.safeParse({ uuid: memberId })
+  const memberValidation = uuidSchema.safeParse(memberId)
   if (!memberValidation.success) {
     const response = apiResponse.error(
       HttpErrors.ValidationFailed(`Invalid member ID: ${memberValidation.error.message}`)
@@ -247,55 +260,21 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
     return
   }
 
-  // Find the membership
-  const [existingMembership] = await db
-    .select({
-      uuid: workspaceMemberships.uuid,
-      accountId: workspaceMemberships.accountId,
-      currentRole: workspaceMemberships.role,
-    })
-    .from(workspaceMemberships)
-    .where(
-      and(
-        eq(workspaceMemberships.uuid, memberId),
-        eq(workspaceMemberships.workspaceId, workspaceId)
-      )
-    )
-    .limit(1)
+  const updatedMembership = await db.transaction(async (tx) => {
+    const membership = await lockMembership(tx, workspaceId, memberId)
 
-  if (!existingMembership) {
-    const response = apiResponse.error(HttpErrors.NotFound('Membership'))
-    res.status(response.code).send(response)
-    return
-  }
-
-  // Prevent removing the last admin
-  if (existingMembership.currentRole === 'admin' && role === 'user') {
-    const adminCount = await db
-      .select({ count: workspaceMemberships.uuid })
-      .from(workspaceMemberships)
-      .where(
-        and(
-          eq(workspaceMemberships.workspaceId, workspaceId),
-          eq(workspaceMemberships.role, 'admin')
-        )
-      )
-
-    if (adminCount.length <= 1) {
-      const response = apiResponse.error(
-        HttpErrors.BadRequest('Cannot remove the last admin from the workspace')
-      )
-      res.status(response.code).send(response)
-      return
+    if (membership.role === 'admin' && role === 'user') {
+      await assertNotLastAdmin(tx, workspaceId)
     }
-  }
 
-  // Update the role
-  const [updatedMembership] = await db
-    .update(workspaceMemberships)
-    .set({ role })
-    .where(eq(workspaceMemberships.uuid, memberId))
-    .returning()
+    const [updated] = await tx
+      .update(workspaceMemberships)
+      .set({ role })
+      .where(eq(workspaceMemberships.uuid, memberId))
+      .returning()
+
+    return updated
+  })
 
   const response = apiResponse.success(
     HttpStatusCode.OK,
@@ -324,16 +303,7 @@ export const removeMember = asyncHandler(async (req: Request, res: Response): Pr
     return
   }
 
-  const workspaceValidation = uuidSchema.safeParse({ uuid: workspaceId })
-  if (!workspaceValidation.success) {
-    const response = apiResponse.error(
-      HttpErrors.ValidationFailed(`Invalid workspace ID: ${workspaceValidation.error.message}`)
-    )
-    res.status(response.code).send(response)
-    return
-  }
-
-  const memberValidation = uuidSchema.safeParse({ uuid: memberId })
+  const memberValidation = uuidSchema.safeParse(memberId)
   if (!memberValidation.success) {
     const response = apiResponse.error(
       HttpErrors.ValidationFailed(`Invalid member ID: ${memberValidation.error.message}`)
@@ -342,51 +312,13 @@ export const removeMember = asyncHandler(async (req: Request, res: Response): Pr
     return
   }
 
-  // Find the membership to remove
-  const [membershipToRemove] = await db
-    .select({
-      uuid: workspaceMemberships.uuid,
-      accountId: workspaceMemberships.accountId,
-      role: workspaceMemberships.role,
-    })
-    .from(workspaceMemberships)
-    .where(
-      and(
-        eq(workspaceMemberships.uuid, memberId),
-        eq(workspaceMemberships.workspaceId, workspaceId)
-      )
-    )
-    .limit(1)
-
-  if (!membershipToRemove) {
-    const response = apiResponse.error(HttpErrors.NotFound('Membership'))
-    res.status(response.code).send(response)
-    return
-  }
-
-  // Prevent removing the last admin
-  if (membershipToRemove.role === 'admin') {
-    const adminCount = await db
-      .select({ count: workspaceMemberships.uuid })
-      .from(workspaceMemberships)
-      .where(
-        and(
-          eq(workspaceMemberships.workspaceId, workspaceId),
-          eq(workspaceMemberships.role, 'admin')
-        )
-      )
-
-    if (adminCount.length <= 1) {
-      const response = apiResponse.error(
-        HttpErrors.BadRequest('Cannot remove the last admin from the workspace')
-      )
-      res.status(response.code).send(response)
-      return
-    }
-  }
-
-  // Remove the profile and membership in transaction
   await db.transaction(async (tx) => {
+    const membershipToRemove = await lockMembership(tx, workspaceId, memberId)
+
+    if (membershipToRemove.role === 'admin') {
+      await assertNotLastAdmin(tx, workspaceId)
+    }
+
     // Remove profile
     await tx
       .delete(profiles)
