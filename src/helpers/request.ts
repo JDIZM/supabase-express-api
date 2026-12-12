@@ -1,14 +1,6 @@
 import type { NextFunction, Request, Response } from 'express'
 
 /**
- * The client address. Express reads X-Forwarded-For only as far as TRUST_PROXY allows; a header
- * read directly would be whatever the client sent.
- */
-export function getIpFromRequest(req: Request): string | undefined {
-  return req.ip
-}
-
-/**
  * Express 5's ParamsDictionary types every param value as `string | string[]` (path-to-regexp v8
  * supports repeating params like `:id+`/`:id*`, which capture arrays). None of this API's routes
  * use repeating params, so a param arriving as an array can only mean a malformed/unexpected

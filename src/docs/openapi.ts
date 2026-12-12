@@ -186,7 +186,9 @@ registry.registerPath({
   method: 'post',
   path: '/signup',
   summary: 'User registration',
-  description: 'Create a new user account',
+  description:
+    'Start a signup. The reply is the same for a new and a registered email, so it does not say ' +
+    'whether an account was created.',
   tags: ['Authentication'],
   request: {
     body: {
@@ -218,6 +220,14 @@ registry.registerPath({
     },
     401: {
       description: 'Unable to sign up',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
+    500: {
+      description: 'The account could not be created',
       content: {
         'application/json': {
           schema: ErrorResponseSchema,

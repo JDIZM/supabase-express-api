@@ -1,7 +1,6 @@
 import { db } from '@/services/db/drizzle.ts'
 import { auditLogs, accounts } from '@/schema.ts'
 import { logger } from '@/helpers/index.ts'
-import { getIpFromRequest } from '@/helpers/request.ts'
 import { eq } from 'drizzle-orm'
 import type { Request } from 'express'
 import { type DbTransaction } from '@/types/database.ts'
@@ -34,7 +33,8 @@ export async function createAuditLog(
 ): Promise<void> {
   try {
     // Extract context from request if provided
-    const ipAddress = req ? getIpFromRequest(req) : context?.ipAddress
+    // req.ip follows TRUST_PROXY; a forwarding header read directly is whatever the client sent.
+    const ipAddress = req ? req.ip : context?.ipAddress
     const userAgent = req?.headers['user-agent'] || context?.userAgent
 
     // Inside a transaction, the lookups must use it too: a separate connection cannot see its rows.

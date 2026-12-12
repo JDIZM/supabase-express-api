@@ -11,13 +11,15 @@ export const errorHandler = (
   _next: NextFunction
 ): void => {
   // The body parsers mark a client mistake (malformed JSON, a body too large, an unknown
-  // encoding, too many fields) as safe to expose, with a 4xx status.
+  // encoding, too many fields) as safe to expose, with a 4xx status. The router gives a path it
+  // cannot decode a URIError with status 400. Any other error's status is not trusted.
   const { status, expose } = err as { status?: number; expose?: boolean }
+  const isClientMistake = expose === true || err instanceof URIError
 
   let httpError: HttpError
   if (err instanceof HttpError) {
     httpError = err
-  } else if (expose === true && status !== undefined && status >= 400 && status < 500) {
+  } else if (isClientMistake && status !== undefined && status >= 400 && status < 500) {
     httpError = new HttpError(status as HttpStatusCode, 'Invalid request', ErrorCode.INVALID_INPUT)
   } else {
     // Any other error text (a failed query with its parameters) stays in the log and Sentry.

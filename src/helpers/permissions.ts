@@ -319,15 +319,16 @@ export function findRoutesMissingPermissions(
     }
     if (!route) continue
 
-    const isProtectedRoute = route.stack.some((routeLayer) =>
-      isAuthorizationGuard(routeLayer.handle)
-    )
-
     const methods = new Set(
       route.stack.map((routeLayer) => routeLayer.method?.toUpperCase()).filter(Boolean)
     )
 
     for (const method of methods) {
+      // Per method: app.route(path).get(isAuthorized, h).post(h) leaves POST unguarded.
+      const isProtectedRoute = route.stack.some(
+        (routeLayer) =>
+          routeLayer.method?.toUpperCase() === method && isAuthorizationGuard(routeLayer.handle)
+      )
       if (!isProtectedRoute) {
         if (!PUBLIC_ROUTES.has(`${method} ${route.path}`)) offenders.push(`${method} ${route.path}`)
         continue
@@ -345,6 +346,9 @@ export function findRoutesMissingPermissions(
       }
     }
   }
+
+  // No routes at all means the walk is broken, not that the app is safe: fail closed.
+  if (!stack.some((layer) => layer.route)) offenders.push('no routes found in the router stack')
 
   return offenders
 }

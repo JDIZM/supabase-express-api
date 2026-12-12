@@ -89,11 +89,12 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
     const isUniqueViolation = cause?.code === '23505'
     // Delete only a user that this request created, so a retry starts clean. Supabase returns a
     // session only for a new user that needs no email confirmation: with confirmation on, a repeat
-    // signup returns the existing user and no session. A unique violation (23505) also means an
-    // accounts row already exists.
+    // signup returns the existing user and no session. A conflict on accounts_pkey means the user's
+    // own row exists, so the user is not new. Any other conflict is another row's email: the new
+    // user is deleted, or a retry would answer 200 for a user who has no account.
     // shortcut: a stale accounts row with this email and no Supabase user still blocks signup,
     // fix when account deletion is built.
-    if (session && !isUniqueViolation) {
+    if (session && cause?.constraint !== 'accounts_pkey') {
       try {
         const { error } = await getSupabaseAdmin().auth.admin.deleteUser(user.id)
         if (error) throw error

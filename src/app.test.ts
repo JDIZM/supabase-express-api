@@ -121,6 +121,11 @@ describe('error replies', () => {
           .send(Array.from({ length: 1001 }, (_, i) => `f${i}=1`).join('&')),
     },
     {
+      name: 'a path that cannot be decoded',
+      status: 400,
+      send: () => request(ctx.app).get('/workspaces/%E0%A4%A'),
+    },
+    {
       name: 'a refused CORS origin',
       status: 403,
       send: () => request(ctx.app).get('/health').set('Origin', 'https://evil.example'),

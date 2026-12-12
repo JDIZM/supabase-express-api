@@ -3,7 +3,6 @@ import { HttpErrors } from '@/helpers/Http.ts'
 import type { Route } from '@/helpers/index.ts'
 import { logger, permissions } from '@/helpers/index.ts'
 import type { Method } from '@/helpers/permissions.ts'
-import { getIpFromRequest } from '@/helpers/request.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import type { NextFunction, Request, Response } from 'express'
 
@@ -30,11 +29,8 @@ export const isAuthenticated = async (
   // Only a route explicitly registered with `authenticated: false` (eg. /, /login, /signup) skips this.
   const requiresAuth = resourcePermissions ? resourcePermissions.authenticated : true
 
-  const ips = getIpFromRequest(req)
-
   logger.debug(
     {
-      ips,
       routeKey,
       routeMethod,
       resourcePermissions,

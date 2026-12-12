@@ -68,6 +68,20 @@ describe('assertAllRoutesHavePermissions', () => {
     expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(/mounted with app\.use/)
   })
 
+  it('given app.route with isAuthorized on GET only, when startup checks the routes, then it throws naming the POST', () => {
+    const app = express()
+    app
+      .route('/workspaces')
+      .get(isAuthorized, (_req, res) => res.end())
+      .post((_req, res) => res.end())
+
+    expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(/POST \/workspaces/)
+  })
+
+  it('given an app with no routes, when startup checks the routes, then it throws', () => {
+    expect(() => assertAllRoutesHavePermissions(express(), permissions)).toThrow(/no routes found/)
+  })
+
   // The public list is exact "METHOD path" pairs, not a path prefix and not any method.
   it('given GET /health/:x without isAuthorized, when startup checks the routes, then it throws', () => {
     const app = buildRouterApp([
