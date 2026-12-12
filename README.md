@@ -486,7 +486,7 @@ exposing the `public` schema to it.
 |----------|---------|---------|
 | `POSTGRES_*` | Drizzle ORM data queries (`pnpm migrate` prefers `DATABASE_URL`) | API |
 | `SUPABASE_PUBLISHABLE_KEY` | Auth operations (getClaims, signIn) | API |
-| `SUPABASE_SECRET_KEY` | Admin operations (optional) | API |
+| `SUPABASE_SECRET_KEY` | Admin operations (optional). Signup needs it to remove the auth user when the account insert fails | API |
 
 **Key formats (2025+):**
 

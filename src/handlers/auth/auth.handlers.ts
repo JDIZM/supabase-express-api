@@ -1,17 +1,22 @@
-import { LoginRequestSchema, SignupRequestSchema } from '@/docs/openapi-schemas.ts'
+import {
+  AuthTokenDataSchema,
+  LoginRequestSchema,
+  SignupRequestSchema,
+} from '@/docs/openapi-schemas.ts'
 import { createDbAccount } from '@/handlers/accounts/accounts.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { logger } from '@/helpers/logger.ts'
 import { asyncHandler } from '@/helpers/request.ts'
-import { supabase } from '@/services/supabase.ts'
-import type { User } from '@supabase/supabase-js'
+import { getSupabaseAdmin, supabase } from '@/services/supabase.ts'
+import type { Session, User } from '@supabase/supabase-js'
 import type { NextFunction, Request, Response } from 'express'
+import type { z } from 'zod'
 
 export const signUpWithSupabase = async (
   email: string,
   password: string
-): Promise<User | Error> => {
+): Promise<{ user: User; session: Session | null } | Error> => {
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
@@ -24,7 +29,7 @@ export const signUpWithSupabase = async (
     })
   }
 
-  return data.user
+  return { user: data.user, session: data.session }
 }
 
 export const signUp = asyncHandler(async (req: Request, res: Response): Promise<void> => {
@@ -40,9 +45,9 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
 
   const { email, password, fullName, phone } = validation.data
 
-  const user = await signUpWithSupabase(email, password)
+  const signedUp = await signUpWithSupabase(email, password)
 
-  if (!user || user instanceof Error) {
+  if (signedUp instanceof Error) {
     // Don't expose the original error to the client. This is a security risk.
     // eg "code": "user_already_exists"
     // We also don't want to throw errors in the handler, because they will be caught by the asyncHandler and reported to Sentry.
@@ -51,8 +56,32 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
     return
   }
 
+  const { user, session } = signedUp
+
   // Let Supabase provide us the UUID for the account.
-  const dbAccountId = await createDbAccount({ email, fullName, phone, uuid: user.id })
+  let dbAccountId: string
+  try {
+    dbAccountId = await createDbAccount({ email, fullName, phone, uuid: user.id })
+  } catch (err) {
+    // Delete only a user that this request created, so a retry starts clean. Supabase returns a
+    // session only for a new user that needs no email confirmation: with confirmation on, a repeat
+    // signup returns the existing user and no session. A unique violation (23505) also means an
+    // accounts row already exists.
+    // shortcut: a stale accounts row with this email and no Supabase user still blocks signup,
+    // fix when account deletion is built.
+    if (session && (err as { cause?: { code?: string } }).cause?.code !== '23505') {
+      try {
+        const { error } = await getSupabaseAdmin().auth.admin.deleteUser(user.id)
+        if (error) throw error
+      } catch (cleanupError) {
+        logger.error(
+          { err: cleanupError, userId: user.id },
+          'Unable to delete the Supabase user after a failed account insert'
+        )
+      }
+    }
+    throw err
+  }
 
   const response = apiResponse.success<string>(
     HttpStatusCode.OK,
@@ -91,9 +120,15 @@ export const signInWithPassword = asyncHandler(
         return
       }
 
-      const response = apiResponse.success<typeof data>(
+      // Never send the raw Supabase result: only the fields a client needs.
+      const response = apiResponse.success<z.infer<typeof AuthTokenDataSchema>>(
         HttpStatusCode.OK,
-        data,
+        {
+          accessToken: data.session.access_token,
+          refreshToken: data.session.refresh_token,
+          expiresIn: data.session.expires_in,
+          user: { id: data.user.id, email: data.user.email },
+        },
         'Sign in successful'
       )
 

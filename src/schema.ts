@@ -93,18 +93,12 @@ export const profiles = pgTable(
     workspaceId: uuid('workspace_id').notNull(),
     accountId: uuid('account_id').notNull().default('00000000-0000-0000-0000-000000000000'),
   },
-  (table) => ({
-    uniqueAccountWorkspace: unique('unique_account_workspace').on(
-      table.accountId,
-      table.workspaceId
-    ),
-    accountIdIdx: index('profiles_account_id_idx').on(table.accountId),
-    workspaceIdIdx: index('profiles_workspace_id_idx').on(table.workspaceId),
-    workspaceAccountIdx: index('profiles_workspace_account_idx').on(
-      table.workspaceId,
-      table.accountId
-    ),
-  })
+  (table) => [
+    unique('unique_account_workspace').on(table.accountId, table.workspaceId),
+    index('profiles_account_id_idx').on(table.accountId),
+    index('profiles_workspace_id_idx').on(table.workspaceId),
+    index('profiles_workspace_account_idx').on(table.workspaceId, table.accountId),
+  ]
 ).enableRLS()
 
 export const profileRelations = relations(profiles, ({ one }) => ({
@@ -132,14 +126,11 @@ export const workspaceMemberships = pgTable(
     accountId: uuid('account_id').notNull(),
     role: text('role', { enum: ['admin', 'user'] }).notNull(),
   },
-  (table) => ({
-    uniqueMembershipPerWorkspace: unique('unique_membership_per_workspace').on(
-      table.accountId,
-      table.workspaceId
-    ),
-    accountIdIdx: index('memberships_account_id_idx').on(table.accountId),
-    workspaceIdIdx: index('memberships_workspace_id_idx').on(table.workspaceId),
-  })
+  (table) => [
+    unique('unique_membership_per_workspace').on(table.accountId, table.workspaceId),
+    index('memberships_account_id_idx').on(table.accountId),
+    index('memberships_workspace_id_idx').on(table.workspaceId),
+  ]
 ).enableRLS()
 
 export const workspaceMembershipsRelations = relations(workspaceMemberships, ({ one }) => ({
@@ -177,14 +168,14 @@ export const auditLogs = pgTable(
     workspaceId: uuid('workspace_id'), // Workspace context if applicable
     createdAt: timestamp('created_at', { precision: 6, withTimezone: true }).defaultNow(),
   },
-  (table) => ({
-    actionIdx: index('audit_logs_action_idx').on(table.action),
-    actorIdIdx: index('audit_logs_actor_id_idx').on(table.actorId),
-    entityTypeIdx: index('audit_logs_entity_type_idx').on(table.entityType),
-    entityIdIdx: index('audit_logs_entity_id_idx').on(table.entityId),
-    createdAtIdx: index('audit_logs_created_at_idx').on(table.createdAt),
-    workspaceIdIdx: index('audit_logs_workspace_id_idx').on(table.workspaceId),
-  })
+  (table) => [
+    index('audit_logs_action_idx').on(table.action),
+    index('audit_logs_actor_id_idx').on(table.actorId),
+    index('audit_logs_entity_type_idx').on(table.entityType),
+    index('audit_logs_entity_id_idx').on(table.entityId),
+    index('audit_logs_created_at_idx').on(table.createdAt),
+    index('audit_logs_workspace_id_idx').on(table.workspaceId),
+  ]
 ).enableRLS()
 
 export const auditLogRelations = relations(auditLogs, ({ one }) => ({

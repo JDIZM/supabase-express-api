@@ -286,7 +286,7 @@ async function createMembership(
 
 export async function seedAccounts(
   syncWithSupabase = false,
-  signUpSupabase?: (email: string, password: string) => Promise<User | Error>
+  signUpSupabase?: (email: string, password: string) => Promise<{ user: User } | Error>
 ): Promise<void> {
   logger.info('🌱 Starting comprehensive multi-tenant seed process...')
 
@@ -306,7 +306,7 @@ export async function seedAccounts(
         )
         continue // Skip this user if Supabase creation fails
       }
-      supabaseUserId = supabaseUser.id
+      supabaseUserId = supabaseUser.user.id
       logger.info(`Supabase user created for ${accountData.email} with UUID: ${supabaseUserId}`)
     }
 

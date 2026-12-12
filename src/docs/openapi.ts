@@ -160,6 +160,14 @@ registry.registerPath({
       },
     },
     400: {
+      description: 'Invalid request data',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
+    401: {
       description: 'Invalid credentials',
       content: {
         'application/json': {
@@ -186,18 +194,26 @@ registry.registerPath({
     },
   },
   responses: {
-    201: {
+    200: {
       description: 'Account created successfully',
       content: {
         'application/json': {
           schema: SuccessResponseSchema.extend({
-            data: AuthTokenDataSchema,
+            data: z.string().describe('Confirmation message'),
           }),
         },
       },
     },
     400: {
-      description: 'Invalid input or email already exists',
+      description: 'Invalid request data',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Unable to sign up',
       content: {
         'application/json': {
           schema: ErrorResponseSchema,
