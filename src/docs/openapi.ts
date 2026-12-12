@@ -813,7 +813,7 @@ registry.registerPath({
     },
     400: {
       description:
-        'The invitation has expired, is no longer pending, or its inviter is no longer an admin',
+        'The invitation has expired, is no longer pending, or its inviter is no longer an active admin',
       content: {
         'application/json': {
           schema: ErrorResponseSchema,

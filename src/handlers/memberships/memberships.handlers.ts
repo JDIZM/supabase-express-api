@@ -12,7 +12,7 @@ import {
 } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import type { DbTransaction } from '@/types/database.ts'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, or } from 'drizzle-orm'
 import type { Request, Response } from 'express'
 import { isValidRole } from './memberships.methods.ts'
 
@@ -180,6 +180,18 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
 
     if (membership.role === 'admin' && role === 'user') {
       await assertNotLastAdmin(tx, workspaceId)
+
+      // An admin's pending invitations end with their admin role.
+      await tx
+        .update(workspaceInvitations)
+        .set({ status: 'cancelled' })
+        .where(
+          and(
+            eq(workspaceInvitations.workspaceId, workspaceId),
+            eq(workspaceInvitations.createdBy, membership.accountId),
+            eq(workspaceInvitations.status, 'pending')
+          )
+        )
     }
 
     const [updated] = await tx
@@ -247,24 +259,26 @@ export const removeMember = asyncHandler(async (req: Request, res: Response): Pr
     // Remove membership
     await tx.delete(workspaceMemberships).where(eq(workspaceMemberships.uuid, memberId))
 
-    // A pending invitation to the removed person would let them straight back in.
+    // Cancel the pending invitations to the removed person, which would let them straight back
+    // in, and the ones they sent, which end with their access.
     const [removed] = await tx
       .select({ email: accounts.email })
       .from(accounts)
       .where(eq(accounts.uuid, membershipToRemove.accountId))
 
-    if (removed) {
-      await tx
-        .update(workspaceInvitations)
-        .set({ status: 'cancelled' })
-        .where(
-          and(
-            eq(workspaceInvitations.workspaceId, workspaceId),
-            eq(workspaceInvitations.email, removed.email.toLowerCase()),
-            eq(workspaceInvitations.status, 'pending')
+    await tx
+      .update(workspaceInvitations)
+      .set({ status: 'cancelled' })
+      .where(
+        and(
+          eq(workspaceInvitations.workspaceId, workspaceId),
+          eq(workspaceInvitations.status, 'pending'),
+          or(
+            eq(workspaceInvitations.createdBy, membershipToRemove.accountId),
+            removed ? eq(workspaceInvitations.email, removed.email.toLowerCase()) : undefined
           )
         )
-    }
+      )
   })
 
   const response = apiResponse.success(

@@ -673,9 +673,10 @@ An invitation expires after 14 days. A workspace has at most one pending invitat
 and the email of a current member cannot be invited (409). The database stores only the SHA-256
 hash of the token.
 
-An invitation ends when its inviter is no longer an admin of the workspace (removed or demoted).
-Removing a member also cancels the pending invitations to that member's email. So removing a
-person, or the admin who invited them, also takes back the way in.
+Removing or demoting an admin cancels the pending invitations they sent. Removing a member also
+cancels the pending invitations to that member's email. And an invitation cannot be accepted while
+its inviter is not an active admin of the workspace, for example while their account is suspended.
+So removing a person, or the admin who invited them, also takes back the way in.
 
 > **Turn on email confirmation in Supabase** (Authentication → Sign In / Providers → Email →
 > Confirm email) in every environment where invitations are used. Without it, anybody can sign

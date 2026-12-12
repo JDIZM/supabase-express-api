@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { asc, eq } from 'drizzle-orm'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { profiles, workspaceInvitations, workspaceMemberships } from '@/schema.ts'
+import { accounts, profiles, workspaceInvitations, workspaceMemberships } from '@/schema.ts'
 import {
   addMember,
   bearer,
@@ -404,6 +404,20 @@ describe('accept an invitation', () => {
     expect(await isMember(ws.id, invitee.id)).toBe(false)
   })
 
+  it('given an inviter whose account is suspended, when the invitee accepts, then 400 and no membership', async () => {
+    const ws = await workspace()
+    const inviter = await createAccount(ctx.db)
+    await addMember(ctx.db, ws.id, inviter, 'admin')
+    const invitee = await person()
+    const { token } = await invite({ admin: inviter, id: ws.id }, invitee.email, 'admin')
+    await ctx.db.update(accounts).set({ status: 'suspended' }).where(eq(accounts.uuid, inviter))
+
+    const res = await accept(token, invitee.id, invitee.email)
+
+    expect(res.status).toBe(400)
+    expect(await isMember(ws.id, invitee.id)).toBe(false)
+  })
+
   it('given an expired invitation, when the invitee accepts, then 400 and no membership', async () => {
     const ws = await workspace()
     const invitee = await person()
@@ -484,6 +498,40 @@ describe('remove a member', () => {
     const res = await request(ctx.app)
       .delete(`/workspaces/${ws.id}/members/${membershipId}`)
       .set('Authorization', bearer(ws.admin))
+
+    expect(res.status).toBe(200)
+    expect((await invitation(id))?.status).toBe('cancelled')
+  })
+})
+
+describe('an inviter loses the admin role', () => {
+  /** A second admin of the workspace, and a pending invitation they sent. */
+  async function invitationFromSecondAdmin() {
+    const ws = await workspace()
+    const inviter = await createAccount(ctx.db)
+    const inviterMembership = await addMember(ctx.db, ws.id, inviter, 'admin')
+    const { id } = await invite({ admin: inviter, id: ws.id }, newEmail(), 'admin')
+    return { ws, inviterMembership, id }
+  }
+
+  it('given a pending invitation from an admin, when that admin is removed, then the invitation is cancelled', async () => {
+    const { ws, inviterMembership, id } = await invitationFromSecondAdmin()
+
+    const res = await request(ctx.app)
+      .delete(`/workspaces/${ws.id}/members/${inviterMembership}`)
+      .set('Authorization', bearer(ws.admin))
+
+    expect(res.status).toBe(200)
+    expect((await invitation(id))?.status).toBe('cancelled')
+  })
+
+  it('given a pending invitation from an admin, when that admin is demoted to user, then the invitation is cancelled', async () => {
+    const { ws, inviterMembership, id } = await invitationFromSecondAdmin()
+
+    const res = await request(ctx.app)
+      .put(`/workspaces/${ws.id}/members/${inviterMembership}/role`)
+      .set('Authorization', bearer(ws.admin))
+      .send({ role: 'user' })
 
     expect(res.status).toBe(200)
     expect((await invitation(id))?.status).toBe('cancelled')

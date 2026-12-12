@@ -236,16 +236,18 @@ export const acceptInvitation = asyncHandler(async (req: Request, res: Response)
       throw HttpErrors.BadRequest('This invitation has expired or is no longer pending')
     }
 
-    // An invitation lives only as long as its inviter is an admin here. Removing or demoting an
-    // admin then also ends the invitations they made, for example to a second address of theirs.
+    // An invitation works only while its inviter is an active admin here. Removal and demotion
+    // also cancel the inviter's invitations; this check is the backstop, and covers suspension.
     const [inviter] = await tx
       .select({ uuid: workspaceMemberships.uuid })
       .from(workspaceMemberships)
+      .innerJoin(accounts, eq(workspaceMemberships.accountId, accounts.uuid))
       .where(
         and(
           eq(workspaceMemberships.accountId, invitation.createdBy),
           eq(workspaceMemberships.workspaceId, invitation.workspaceId),
-          eq(workspaceMemberships.role, 'admin')
+          eq(workspaceMemberships.role, 'admin'),
+          eq(accounts.status, 'active')
         )
       )
 
