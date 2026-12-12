@@ -93,12 +93,14 @@ const configSchema = z.object({
     'SUPABASE_PUBLISHABLE_KEY is required. Get it from `supabase status` or your Supabase dashboard.'
   ),
   supabaseSecretKey: z.string().optional(),
-  // Query parameters hold personal data, so SQL logging is development-only.
+  // Query parameters hold personal data, so SQL logging is development-only. NODE_ENV is read
+  // here, after dotenv has loaded, because STAGE is fixed before .env is read.
   logSql: z
     .stringbool()
     .default(false)
-    .refine((on) => !(on && STAGE === 'production'), {
-      message: 'LOG_SQL must not be enabled in production: query parameters contain personal data',
+    .refine((on) => !on || ['development', 'test'].includes(process.env.NODE_ENV ?? ''), {
+      message:
+        'LOG_SQL is only allowed when NODE_ENV is development or test: query parameters contain personal data',
     }),
 })
 

@@ -187,10 +187,9 @@ Uses [Vitest](https://vitest.dev/) for unit testing. Install the [Vitest VS Code
 
 ### Logging SQL
 
-Set `LOG_SQL=true` in `.env` to log the SQL and parameters of each query at `debug` level
-(`LOG_LEVEL` must allow it; the default does). It is off by default. Parameters hold personal data,
-so startup fails if `LOG_SQL` is on with `NODE_ENV=production`. To examine one query without
-running it, call `.toSQL()` on it.
+Set `LOG_SQL=true` in `.env` to log the SQL and parameters of each query at `debug` level. It is
+off by default. Parameters hold personal data, so startup fails unless `NODE_ENV` is `development`
+or `test`.
 
 ### Debugging
 
