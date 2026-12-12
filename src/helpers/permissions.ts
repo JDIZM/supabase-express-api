@@ -23,7 +23,6 @@ export const API_ROUTES = {
   adminAccountRole: '/admin/accounts/:id/role',
   adminAccountStatus: '/admin/accounts/:id/status',
   adminWorkspaces: '/admin/workspaces',
-  adminWorkspaceById: '/admin/workspaces/:id',
   adminMemberships: '/admin/memberships',
   adminAuditLogs: '/admin/audit-logs',
   adminAuditLogStats: '/admin/audit-logs/stats',
@@ -96,9 +95,7 @@ permissions.set(API_ROUTES.workspaces, {
 })
 
 permissions.set(API_ROUTES.workspaceById, {
-  // PATCH mutates the workspace, so it requires Admin — consistent with DELETE and with
-  // the member-management routes below (POST/PUT/DELETE all require Admin).
-  permissions: { GET: ROLES.User, PATCH: ROLES.Admin, DELETE: ROLES.Admin },
+  permissions: { GET: ROLES.User, DELETE: ROLES.Admin },
   authenticated: true,
 })
 
@@ -161,12 +158,6 @@ permissions.set(API_ROUTES.adminAccountStatus, {
 
 permissions.set(API_ROUTES.adminWorkspaces, {
   permissions: { GET: '', POST: '' },
-  authenticated: true,
-  super: true,
-})
-
-permissions.set(API_ROUTES.adminWorkspaceById, {
-  permissions: { DELETE: '' },
   authenticated: true,
   super: true,
 })
@@ -325,10 +316,10 @@ export function findRoutesMissingPermissions(
 
     for (const method of methods) {
       // Per method: app.route(path).get(isAuthorized, h).post(h) leaves POST unguarded.
-      const isProtectedRoute = route.stack.some(
-        (routeLayer) =>
-          routeLayer.method?.toUpperCase() === method && isAuthorizationGuard(routeLayer.handle)
-      )
+      // The guard must also come before the last handler: app.get(path, h, isAuthorized) runs h first.
+      const chain = route.stack.filter((routeLayer) => routeLayer.method?.toUpperCase() === method)
+      const guardAt = chain.findIndex((routeLayer) => isAuthorizationGuard(routeLayer.handle))
+      const isProtectedRoute = guardAt !== -1 && guardAt < chain.length - 1
       if (!isProtectedRoute) {
         if (!PUBLIC_ROUTES.has(`${method} ${route.path}`)) offenders.push(`${method} ${route.path}`)
         continue

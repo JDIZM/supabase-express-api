@@ -61,7 +61,16 @@ export const getAccount = asyncHandler(async (req: Request, res: Response): Prom
 export const createAccount = asyncHandler(async (req: Request, res: Response): Promise<void> => {
   const { fullName, phone, email } = req.body
 
-  const accountId = await createDbAccount({ fullName, phone, email })
+  let accountId: string
+  try {
+    accountId = await createDbAccount({ fullName, phone, email })
+  } catch (err) {
+    // 23505: the email is taken.
+    if ((err as { cause?: { code?: string } }).cause?.code === '23505') {
+      throw HttpErrors.Conflict('An account with this email already exists')
+    }
+    throw err
+  }
 
   const response = apiResponse.success<string>(HttpStatusCode.OK, accountId, 'Account created')
 

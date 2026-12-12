@@ -210,6 +210,14 @@ describe('parseConfig', () => {
     expect((await loggedErrors()).some((msg) => msg.includes('trustProxy'))).toBe(true)
   })
 
+  it('given TRUST_PROXY=99999999999999999999, when the config loads, then startup fails', async () => {
+    Object.assign(process.env, REQUIRED_PROD_ENV, { TRUST_PROXY: '99999999999999999999' })
+    vi.resetModules()
+
+    await expect(import('./config.ts')).rejects.toThrow('Configuration validation failed')
+    expect((await loggedErrors()).some((msg) => msg.includes('at most 10'))).toBe(true)
+  })
+
   it.each([
     { label: 'empty, as `LOG_SQL=` leaves it', value: '', expected: false },
     { label: 'true', value: 'true', expected: true },

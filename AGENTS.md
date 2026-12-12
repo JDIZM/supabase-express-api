@@ -51,7 +51,7 @@ pnpm studio           # drizzle-kit studio
 - **profiles** — per-workspace user presence, linked back to an account
 - **workspace_memberships** — role-based (`admin`/`user`) membership per workspace
 - **workspace_invitations** — the only way in: a person joins by accepting, signed in with the invited email
-- **audit_logs** — write-once event trail
+- **audit_logs** — event trail. The API only inserts; nothing in the database stops an update or delete
 
 UUID PKs, `created_at` timestamps on every table.
 

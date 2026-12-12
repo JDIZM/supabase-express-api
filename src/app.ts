@@ -1,4 +1,3 @@
-import cookieParser from 'cookie-parser'
 import cors from 'cors'
 import express from 'express'
 import helmet from 'helmet'
@@ -29,8 +28,6 @@ app.use(
     xDownloadOptions: false,
   })
 )
-
-app.use(cookieParser())
 
 app.use(
   pinoHttp({

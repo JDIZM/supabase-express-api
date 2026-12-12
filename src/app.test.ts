@@ -58,6 +58,20 @@ describe('error replies', () => {
     expect(String(captureException.mock.calls[0]?.[0])).toContain('Failed query')
   })
 
+  // checkAccountStatus runs before every handler: a fault in its query must be reported once.
+  it('given the accounts query fails in the account status check, when the request ends, then 500 with a generic message and one Sentry report', async () => {
+    const account = await createAccount(ctx.db)
+
+    const res = await withTableMissing('accounts', () =>
+      request(ctx.app).get('/me').set('Authorization', bearer(account))
+    )
+
+    expect(res.status).toBe(500)
+    expect(res.body.message).toBe('Internal server error')
+    expect(res.text).not.toMatch(/Failed query|select|accounts/)
+    expect(captureException).toHaveBeenCalledTimes(1)
+  })
+
   // A database fault is not a denial: it must be reported, not hidden behind a 403.
   it('given the membership query fails, when a member reads the workspace, then 500 with no query text', async () => {
     const admin = await createAccount(ctx.db)

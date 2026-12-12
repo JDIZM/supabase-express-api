@@ -1,6 +1,7 @@
 import { db } from '@/services/db/drizzle.ts'
 import { auditLogs, accounts } from '@/schema.ts'
 import { logger } from '@/helpers/index.ts'
+import * as Sentry from '@sentry/node'
 import { eq } from 'drizzle-orm'
 import type { Request } from 'express'
 import { type DbTransaction } from '@/types/database.ts'
@@ -87,12 +88,16 @@ export async function createAuditLog(
       workspaceId: data.workspaceId,
     })
   } catch (error) {
+    // Inside a transaction the change and its audit entry stand or fall together.
+    if (tx) throw error
+
+    Sentry.captureException(error)
     logger.error({
       msg: 'Failed to create audit log',
       error,
       data,
     })
-    // Don't throw - audit logging failure shouldn't break the main operation
+    // Outside a transaction a lost audit entry should not break the main operation.
   }
 }
 
@@ -193,31 +198,6 @@ export const auditHelpers = {
       req,
       undefined,
       tx
-    )
-  },
-
-  /**
-   * Log workspace member role change
-   */
-  memberRoleChanged: async (
-    actorId: string,
-    targetId: string,
-    workspaceId: string,
-    oldRole: string,
-    newRole: string,
-    req?: Request
-  ): Promise<void> => {
-    await createAuditLog(
-      {
-        action: AUDIT_ACTIONS.MEMBER_ROLE_UPDATED,
-        entityType: ENTITY_TYPES.MEMBERSHIP,
-        entityId: `${workspaceId}-${targetId}`, // Composite identifier
-        actorId,
-        targetId,
-        workspaceId,
-        details: { oldRole, newRole },
-      },
-      req
     )
   },
 }

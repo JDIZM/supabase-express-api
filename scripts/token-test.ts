@@ -29,15 +29,10 @@ class TokenTester {
 
   constructor() {
     const url = process.env.SUPABASE_URL
-    const key =
-      process.env.SUPABASE_PUBLISHABLE_KEY ||
-      process.env.SUPABASE_ANON_KEY ||
-      process.env.SUPABASE_PK
+    const key = process.env.SUPABASE_PUBLISHABLE_KEY
 
     if (!url || !key) {
-      throw new Error(
-        'SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY (or SUPABASE_ANON_KEY) are required'
-      )
+      throw new Error('SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are required')
     }
 
     this.supabase = createClient(url, key, {
