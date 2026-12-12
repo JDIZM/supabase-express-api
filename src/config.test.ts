@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+// Stands in for dotenv so a test can decide what a `.env` file would have set, and so a real
+// `.env` on a developer machine cannot change the result.
+const dotenvConfig = vi.hoisted(() => vi.fn())
+vi.mock('dotenv', () => ({ default: { config: dotenvConfig } }))
+
 // `config.ts` reads `process.env` and runs validation at module load time (`export const config
 // = parseConfig()`), so each test needs a fresh module instance loaded after its env vars are in
 // place. The logger is mocked so we can assert on the *content* of what gets reported for a
@@ -27,6 +32,7 @@ describe('parseConfig', () => {
   beforeEach(() => {
     process.env = { ...originalEnv }
     vi.clearAllMocks()
+    dotenvConfig.mockReset()
   })
 
   afterEach(() => {
@@ -106,5 +112,51 @@ describe('parseConfig', () => {
 
     const calls = (logger.error as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]))
     expect(calls.some((msg) => msg.includes('supabaseUrl'))).toBe(true)
+  })
+
+  const loggedErrors = async () => {
+    const { logger } = await import('@/helpers/logger.ts')
+    return (logger.error as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]))
+  }
+
+  it('fails startup when LOG_SQL is on in production, because query parameters hold personal data', async () => {
+    Object.assign(process.env, REQUIRED_PROD_ENV, { LOG_SQL: 'true' })
+    vi.resetModules()
+
+    await expect(import('./config.ts')).rejects.toThrow('Configuration validation failed')
+    expect((await loggedErrors()).some((msg) => msg.includes('logSql'))).toBe(true)
+  })
+
+  it('fails startup when .env sets NODE_ENV=production and LOG_SQL=true after the stage was read', async () => {
+    delete process.env.NODE_ENV
+    delete process.env.LOG_SQL
+    Object.assign(process.env, { SUPABASE_PUBLISHABLE_KEY: 'key' })
+    dotenvConfig.mockImplementation(() => {
+      process.env.NODE_ENV = 'production'
+      process.env.LOG_SQL = 'true'
+    })
+    vi.resetModules()
+
+    await expect(import('./config.ts')).rejects.toThrow('Configuration validation failed')
+    expect((await loggedErrors()).some((msg) => msg.includes('logSql'))).toBe(true)
+  })
+
+  it('fails startup when LOG_SQL is on and NODE_ENV is not set anywhere', async () => {
+    delete process.env.NODE_ENV
+    Object.assign(process.env, { LOG_SQL: 'true', SUPABASE_PUBLISHABLE_KEY: 'key' })
+    vi.resetModules()
+
+    await expect(import('./config.ts')).rejects.toThrow('Configuration validation failed')
+  })
+
+  it.each([
+    { label: 'empty, as `LOG_SQL=` leaves it', value: '', expected: false },
+    { label: 'true', value: 'true', expected: true },
+  ])('outside production, LOG_SQL $label gives logSql=$expected', async ({ value, expected }) => {
+    Object.assign(process.env, { NODE_ENV: 'development', SUPABASE_PUBLISHABLE_KEY: 'key' })
+    process.env.LOG_SQL = value
+    vi.resetModules()
+
+    expect((await import('./config.ts')).config.logSql).toBe(expected)
   })
 })

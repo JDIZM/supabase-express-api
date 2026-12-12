@@ -93,6 +93,15 @@ const configSchema = z.object({
     'SUPABASE_PUBLISHABLE_KEY is required. Get it from `supabase status` or your Supabase dashboard.'
   ),
   supabaseSecretKey: z.string().optional(),
+  // Query parameters hold personal data, so SQL logging is development-only. NODE_ENV is read
+  // here, after dotenv has loaded, because STAGE is fixed before .env is read.
+  logSql: z
+    .stringbool()
+    .default(false)
+    .refine((on) => !on || ['development', 'test'].includes(process.env.NODE_ENV ?? ''), {
+      message:
+        'LOG_SQL is only allowed when NODE_ENV is development or test: query parameters contain personal data',
+    }),
 })
 
 export const parseConfig = () => {
@@ -108,6 +117,7 @@ export const parseConfig = () => {
     supabaseUrl: process.env.SUPABASE_URL || 'https://example.supabase.co',
     supabasePublishableKey: process.env.SUPABASE_PUBLISHABLE_KEY,
     supabaseSecretKey: process.env.SUPABASE_SECRET_KEY,
+    logSql: process.env.LOG_SQL || undefined,
   }
 
   const result = configSchema.safeParse(rawConfig)
