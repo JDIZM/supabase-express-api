@@ -56,7 +56,31 @@ describe('assertAllRoutesHavePermissions', () => {
     router.get('/reports', (_req, res) => res.end())
     app.use('/api', router)
 
-    expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(/Router mounted/)
+    expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(/mounted with app\.use/)
+  })
+
+  it('given a sub-app mounted with app.use, when startup checks the routes, then it throws', () => {
+    const app = express()
+    const subApp = express()
+    subApp.get('/reports', (_req, res) => res.end())
+    app.use('/v2', subApp)
+
+    expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(/mounted with app\.use/)
+  })
+
+  // The public list is exact "METHOD path" pairs, not a path prefix and not any method.
+  it('given GET /health/:x without isAuthorized, when startup checks the routes, then it throws', () => {
+    const app = buildRouterApp([
+      { method: 'get', path: '/health/:x', middleware: [otherMiddleware] },
+    ])
+
+    expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(/GET \/health\/:x/)
+  })
+
+  it('given POST /health without isAuthorized, when startup checks the routes, then it throws', () => {
+    const app = buildRouterApp([{ method: 'post', path: '/health', middleware: [otherMiddleware] }])
+
+    expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(/POST \/health/)
   })
 
   it('does not report a method that has a real permissions entry', () => {

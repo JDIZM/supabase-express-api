@@ -1,5 +1,5 @@
 import { verifyToken } from '@/handlers/auth/auth.methods.ts'
-import { HttpStatusCode } from '@/helpers/Http.ts'
+import { HttpErrors } from '@/helpers/Http.ts'
 import type { Route } from '@/helpers/index.ts'
 import { logger, permissions } from '@/helpers/index.ts'
 import type { Method } from '@/helpers/permissions.ts'
@@ -75,8 +75,8 @@ export const isAuthenticated = async (
     req.workspaceId = (req.headers['x-workspace-id'] as string) ?? ''
 
     return next()
-  } catch (err) {
-    const response = apiResponse.error(err as Error, HttpStatusCode.UNAUTHORIZED)
+  } catch {
+    const response = apiResponse.error(HttpErrors.InvalidToken())
 
     res.status(response.code).send(response)
     return

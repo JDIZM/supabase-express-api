@@ -212,6 +212,7 @@ interface ExpressRoute {
 interface ExpressLayer {
   route?: ExpressRoute
   handle?: unknown
+  name?: string
 }
 
 interface ExpressAppWithRouter {
@@ -286,13 +287,17 @@ export function isExplicitlyPublicRoute(entry: ResourceWithMeta | undefined): bo
   return entry !== undefined && !entry.authenticated
 }
 
-// The only routes that may skip isAuthorized. The auth routes (/, /login, /signup) run through it
-// with a public permissions entry, so they are not listed here.
-const PUBLIC_PATHS: ReadonlySet<string> = new Set(['/health', '/docs', '/openapi.json'])
+// The only routes that may skip isAuthorized, as "METHOD path". The auth routes (/, /login,
+// /signup) run through it with a public permissions entry, so they are not listed here.
+const PUBLIC_ROUTES: ReadonlySet<string> = new Set([
+  'GET /health',
+  'GET /docs',
+  'GET /openapi.json',
+])
 
 /**
  * Find every registered (path, method) pair that either skips the isAuthorized middleware without
- * being on PUBLIC_PATHS, or goes through it with no matching permissions entry. A new route
+ * being on PUBLIC_ROUTES, or goes through it with no matching permissions entry. A new route
  * therefore cannot start out public by accident. Reading the real router stack checks intent
  * against reality: it catches a route registered with a literal string, a method missing an
  * entry, and drift between the routes and the map.
@@ -306,9 +311,11 @@ export function findRoutesMissingPermissions(
 
   for (const layer of stack) {
     const route = layer.route
-    // A Router mounted with app.use hides its routes from this walk: refuse it, never pass it.
-    if (!route && Array.isArray((layer.handle as { stack?: unknown } | undefined)?.stack)) {
-      offenders.push('a Router mounted with app.use (its routes cannot be checked)')
+    // A Router or a sub-app mounted with app.use hides its routes from this walk: refuse it.
+    // Express names the layer of a mounted sub-app "mounted_app".
+    const isRouter = Array.isArray((layer.handle as { stack?: unknown } | undefined)?.stack)
+    if (!route && (isRouter || layer.name === 'mounted_app')) {
+      offenders.push('a Router or app mounted with app.use (its routes cannot be checked)')
     }
     if (!route) continue
 
@@ -322,7 +329,7 @@ export function findRoutesMissingPermissions(
 
     for (const method of methods) {
       if (!isProtectedRoute) {
-        if (!PUBLIC_PATHS.has(route.path)) offenders.push(`${method} ${route.path}`)
+        if (!PUBLIC_ROUTES.has(`${method} ${route.path}`)) offenders.push(`${method} ${route.path}`)
         continue
       }
 

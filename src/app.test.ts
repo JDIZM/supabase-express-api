@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import request from 'supertest'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { auditLogs } from '@/schema.ts'
 import { bearer, createAccount, createWorkspace, startApp } from '@/test-support/real-app.ts'
 
 // Sentry is the outside service here: the tests read what the app sends to it.
@@ -57,7 +58,8 @@ describe('error replies', () => {
     expect(String(captureException.mock.calls[0]?.[0])).toContain('Failed query')
   })
 
-  it('given the membership query fails, when a member reads the workspace, then 403 with no query text', async () => {
+  // A database fault is not a denial: it must be reported, not hidden behind a 403.
+  it('given the membership query fails, when a member reads the workspace, then 500 with no query text', async () => {
     const admin = await createAccount(ctx.db)
     const workspaceId = await createWorkspace(ctx.db, admin)
 
@@ -65,28 +67,84 @@ describe('error replies', () => {
       request(ctx.app).get(`/workspaces/${workspaceId}`).set('Authorization', bearer(admin))
     )
 
-    expect(res.status).toBe(403)
+    expect(res.status).toBe(500)
     expect(res.text).not.toMatch(/Failed query|select|workspace_memberships/)
   })
 
-  it('given a malformed JSON body, when it is posted, then 400 instead of 500', async () => {
+  it('given a member of A, when reading workspace B, then the 403 goes nowhere near Sentry', async () => {
+    const adminA = await createAccount(ctx.db)
+    await createWorkspace(ctx.db, adminA)
+    const workspaceB = await createWorkspace(ctx.db, await createAccount(ctx.db))
+
     const res = await request(ctx.app)
-      .post('/signup')
-      .set('Content-Type', 'application/json')
-      .send('{"email": ')
+      .get(`/workspaces/${workspaceB}`)
+      .set('Authorization', bearer(adminA))
 
-    expect(res.status).toBe(400)
-    expect(res.body.message).toBe('Malformed request body')
-  })
-
-  it('given a malformed JSON body, when it is rejected with 400, then nothing goes to Sentry', async () => {
-    await request(ctx.app)
-      .post('/signup')
-      .set('Content-Type', 'application/json')
-      .send('{"email": ')
-
+    expect(res.status).toBe(403)
     expect(captureException).not.toHaveBeenCalled()
   })
+
+  // Client mistakes that the body parsers and CORS reject before any handler runs.
+  const clientMistakes = [
+    {
+      name: 'a malformed JSON body',
+      status: 400,
+      send: () =>
+        request(ctx.app).post('/signup').set('Content-Type', 'application/json').send('{"email": '),
+    },
+    {
+      name: 'a body over the size limit',
+      status: 413,
+      send: () =>
+        request(ctx.app)
+          .post('/signup')
+          .set('Content-Type', 'application/json')
+          .send(JSON.stringify({ email: 'x'.repeat(200_000) })),
+    },
+    {
+      name: 'an unknown Content-Encoding',
+      status: 415,
+      send: () =>
+        request(ctx.app)
+          .post('/signup')
+          .set('Content-Type', 'application/json')
+          .set('Content-Encoding', 'made-up')
+          .send('{}'),
+    },
+    {
+      name: 'too many form fields',
+      status: 413,
+      send: () =>
+        request(ctx.app)
+          .post('/signup')
+          .type('form')
+          .send(Array.from({ length: 1001 }, (_, i) => `f${i}=1`).join('&')),
+    },
+    {
+      name: 'a refused CORS origin',
+      status: 403,
+      send: () => request(ctx.app).get('/health').set('Origin', 'https://evil.example'),
+    },
+  ]
+
+  it.each(clientMistakes)(
+    'given $name, when it arrives, then $status with a fixed message',
+    async ({ send, status }) => {
+      const res = await send()
+
+      expect(res.status).toBe(status)
+      expect(res.body.message).toMatch(/^(Invalid request|Origin not allowed)$/)
+    }
+  )
+
+  it.each(clientMistakes)(
+    'given $name, when it is rejected, then nothing goes to Sentry',
+    async ({ send }) => {
+      await send()
+
+      expect(captureException).not.toHaveBeenCalled()
+    }
+  )
 })
 
 describe('app wiring', () => {
@@ -98,6 +156,29 @@ describe('app wiring', () => {
 
     expect(res.status).toBe(204)
     expect(res.headers['access-control-allow-origin']).toBe('http://localhost:3000')
+  })
+
+  // express-rate-limit warns about an unexpected X-Forwarded-For only when the setting is exactly
+  // false; 0 would hide a forgotten TRUST_PROXY behind a load balancer.
+  it('given TRUST_PROXY is not set, when the app starts, then trust proxy is false so the rate limiter can warn', () => {
+    expect(ctx.app.get('trust proxy')).toBe(false)
+  })
+
+  it('given TRUST_PROXY is not set, when a client sends X-Real-IP, then the audit log stores the connection address instead', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+    const target = await createAccount(ctx.db)
+
+    await request(ctx.app)
+      .put(`/admin/accounts/${target}/role`)
+      .set('Authorization', bearer(superAdmin))
+      .set('X-Real-IP', '198.51.100.7')
+      .send({ isSuperAdmin: true })
+
+    const rows = await ctx.db
+      .select({ ipAddress: auditLogs.ipAddress })
+      .from(auditLogs)
+      .where(eq(auditLogs.targetId, target))
+    expect(rows.map((r) => r.ipAddress)).toEqual([expect.stringMatching(/127\.0\.0\.1$/)])
   })
 
   // Without TRUST_PROXY a client cannot pick its own rate-limit key by sending X-Forwarded-For.

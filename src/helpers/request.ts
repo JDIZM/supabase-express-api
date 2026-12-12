@@ -1,19 +1,11 @@
 import type { NextFunction, Request, Response } from 'express'
 
 /**
- * Extract IP address from request headers
- * Handles various proxy headers and formats
+ * The client address. Express reads X-Forwarded-For only as far as TRUST_PROXY allows; a header
+ * read directly would be whatever the client sent.
  */
 export function getIpFromRequest(req: Request): string | undefined {
-  const ips =
-    req.headers['cf-connecting-ip'] ??
-    req.headers['x-real-ip'] ??
-    req.headers['x-forwarded-for'] ??
-    req.ip ??
-    ''
-
-  const result = ips instanceof Array ? ips : ips.split(',')
-  return result[0]?.trim()
+  return req.ip
 }
 
 /**

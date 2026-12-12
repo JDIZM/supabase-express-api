@@ -49,7 +49,7 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
 
   // A registered email gets the same reply as a new one, so signup cannot test which emails have
   // accounts. Supabase reports a registered email as an error with email confirmation off, and as
-  // a fake user whose accounts insert hits the unique email (23505) with confirmation on.
+  // a placeholder user with confirmation on.
   const replySignupReceived = (): void => {
     const response = apiResponse.success<string>(
       HttpStatusCode.OK,
@@ -74,18 +74,26 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
 
   const { user, session } = signedUp
 
+  // Supabase's placeholder for a registered email has no identities. It is not a real user, so it
+  // gets no accounts row.
+  if (user.identities?.length === 0) {
+    replySignupReceived()
+    return
+  }
+
   // Let Supabase provide us the UUID for the account.
   try {
     await createDbAccount({ email, fullName, phone, uuid: user.id })
   } catch (err) {
-    const isRegistered = (err as { cause?: { code?: string } }).cause?.code === '23505'
+    const cause = (err as { cause?: { code?: string; constraint?: string } }).cause
+    const isUniqueViolation = cause?.code === '23505'
     // Delete only a user that this request created, so a retry starts clean. Supabase returns a
     // session only for a new user that needs no email confirmation: with confirmation on, a repeat
     // signup returns the existing user and no session. A unique violation (23505) also means an
     // accounts row already exists.
     // shortcut: a stale accounts row with this email and no Supabase user still blocks signup,
     // fix when account deletion is built.
-    if (session && !isRegistered) {
+    if (session && !isUniqueViolation) {
       try {
         const { error } = await getSupabaseAdmin().auth.admin.deleteUser(user.id)
         if (error) throw error
@@ -96,9 +104,9 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
         )
       }
     }
-    // No session: confirmation is on and this is the registered email's fake user. With a session,
-    // a 23505 is the stale-row shortcut above, a real fault.
-    if (isRegistered && !session) {
+    // A repeat signup of a user who has not confirmed yet: this user's own row exists. Any other
+    // conflict (a row made by an admin or a seed for this email) leaves a user who cannot sign in.
+    if (isUniqueViolation && cause?.constraint === 'accounts_pkey') {
       replySignupReceived()
       return
     }

@@ -32,6 +32,8 @@ async function buildSignupApp() {
     },
   } as never)
 
+  // Drop any failure a previous test queued and did not use.
+  vi.mocked(createDbAccount).mockReset()
   return { app, users, createDbAccount: vi.mocked(createDbAccount) }
 }
 
@@ -86,25 +88,72 @@ it('given email confirmation is off, when a registered email signs up, then the 
   expect([asRegistered.status, asRegistered.body]).toEqual([asNew.status, asNew.body])
 })
 
-it('given email confirmation is on, when a registered email signs up and its accounts insert hits the unique email, then the reply is the same as for a new email', async () => {
+// With confirmation on, Supabase answers a registered email with a placeholder user that has no
+// identities (from Supabase's documentation and source; not measured on a live project).
+it('given email confirmation is on, when a registered email signs up, then the reply is the same as for a new email', async () => {
   const { app, createDbAccount } = await buildSignupApp()
   const { supabase } = await import('@/services/supabase.ts')
   const asNew = await request(app)
     .post('/signup')
     .send({ ...signupBody, email: 'new@example.com' })
-  // With confirmation on, Supabase answers a registered email with a fake user and no session.
   vi.mocked(supabase.auth.signUp).mockResolvedValueOnce({
-    data: { user: { id: randomUUID(), email: signupBody.email }, session: null },
+    data: { user: { id: randomUUID(), email: signupBody.email, identities: [] }, session: null },
     error: null,
   } as never)
+  // An insert for the placeholder would hit the registered email's row.
   createDbAccount.mockRejectedValueOnce(
-    Object.assign(new Error('Failed query'), { cause: { code: '23505' } })
+    Object.assign(new Error('Failed query'), {
+      cause: { code: '23505', constraint: 'accounts_email_unique' },
+    })
   )
 
   const asRegistered = await request(app).post('/signup').send(signupBody)
 
   expect(asNew.status).toBe(200)
   expect([asRegistered.status, asRegistered.body]).toEqual([asNew.status, asNew.body])
+})
+
+it('given email confirmation is on and the user has not confirmed yet, when the same user signs up again, then the reply is the same as for a new email', async () => {
+  const { app, createDbAccount } = await buildSignupApp()
+  const { supabase } = await import('@/services/supabase.ts')
+  const asNew = await request(app)
+    .post('/signup')
+    .send({ ...signupBody, email: 'new@example.com' })
+  // Supabase returns the same unconfirmed user, whose accounts row the first signup made.
+  vi.mocked(supabase.auth.signUp).mockResolvedValueOnce({
+    data: { user: { id: randomUUID(), email: signupBody.email, identities: [{}] }, session: null },
+    error: null,
+  } as never)
+  createDbAccount.mockRejectedValueOnce(
+    Object.assign(new Error('Failed query'), {
+      cause: { code: '23505', constraint: 'accounts_pkey' },
+    })
+  )
+
+  const asRepeat = await request(app).post('/signup').send(signupBody)
+
+  expect([asRepeat.status, asRepeat.body]).toEqual([asNew.status, asNew.body])
+})
+
+// The new user could confirm and sign in, but every request would then fail: Account not found.
+it('given email confirmation is on and an admin already made an accounts row for the email, when a new user signs up, then the reply is 500 and Sentry is told', async () => {
+  const { app, createDbAccount } = await buildSignupApp()
+  const { supabase } = await import('@/services/supabase.ts')
+  vi.mocked(supabase.auth.signUp).mockResolvedValueOnce({
+    data: { user: { id: randomUUID(), email: signupBody.email, identities: [{}] }, session: null },
+    error: null,
+  } as never)
+  createDbAccount.mockRejectedValueOnce(
+    Object.assign(new Error('Failed query'), {
+      cause: { code: '23505', constraint: 'accounts_email_unique' },
+    })
+  )
+  captureException.mockClear()
+
+  const res = await request(app).post('/signup').send(signupBody)
+
+  expect(res.status).toBe(500)
+  expect(captureException).toHaveBeenCalledTimes(1)
 })
 
 it('given a phone number longer than the accounts column, when a user signs up, then the request is rejected before Supabase is called', async () => {

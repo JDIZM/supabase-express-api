@@ -1,7 +1,6 @@
 import * as Sentry from '@sentry/node'
 import type { NextFunction, Request, Response } from 'express'
-import { HttpError, HttpErrors } from '@/helpers/Http.ts'
-import { logger } from '@/helpers/logger.ts'
+import { ErrorCode, HttpError, HttpErrors, type HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 
 // Global error handling middleware.
@@ -11,24 +10,29 @@ export const errorHandler = (
   res: Response,
   _next: NextFunction
 ): void => {
+  // The body parsers mark a client mistake (malformed JSON, a body too large, an unknown
+  // encoding, too many fields) as safe to expose, with a 4xx status.
+  const { status, expose } = err as { status?: number; expose?: boolean }
+
   let httpError: HttpError
   if (err instanceof HttpError) {
     httpError = err
-  } else if ((err as { type?: string }).type === 'entity.parse.failed') {
-    // express.json() could not parse the body.
-    httpError = HttpErrors.BadRequest('Malformed request body')
+  } else if (expose === true && status !== undefined && status >= 400 && status < 500) {
+    httpError = new HttpError(status as HttpStatusCode, 'Invalid request', ErrorCode.INVALID_INPUT)
   } else {
     // Any other error text (a failed query with its parameters) stays in the log and Sentry.
-    logger.error({ err }, 'Unhandled error')
     httpError = HttpErrors.InternalError()
   }
 
-  // A 4xx is an expected outcome, not a fault to report.
   if (httpError.code >= 500) {
+    // pino-http logs this error once, with the request id, when the response ends.
+    res.err = err
     Sentry.captureException(err)
+    res.status(httpError.code).send(httpError.toResponse())
+    return
   }
 
+  // A 4xx is an expected outcome, not a fault to report.
   const response = apiResponse.error(httpError)
-
   res.status(response.code).send(response)
 }

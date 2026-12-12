@@ -5,9 +5,6 @@ RUN corepack enable
 
 WORKDIR /app
 
-ARG NODE_ENV
-ENV NODE_ENV=${NODE_ENV}
-
 # install deps first so we can cache them
 COPY package*.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
@@ -48,5 +45,8 @@ CMD ["node", "./dist/server.mjs"]
 FROM runner AS prod
 
 WORKDIR /app
+
+# Set here, not in base: NODE_ENV=production during the install would skip the build tools.
+ENV NODE_ENV=production
 
 CMD ["node", "./dist/server.mjs"]

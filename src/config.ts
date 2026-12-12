@@ -107,7 +107,11 @@ const configSchema = z.object({
   // Proxy hops in front of the app (eg. 1 behind one load balancer). Without it the rate limiter
   // sees every client as the proxy's address. A hop count, not `true`: `true` trusts any
   // X-Forwarded-For a client sends, so a client could pick its own rate-limit key.
-  trustProxy: z.coerce.number().int().min(0).default(0),
+  trustProxy: z
+    .string()
+    .regex(/^\d+$/, 'TRUST_PROXY must be a number of proxies, for example 1')
+    .transform(Number)
+    .default(0),
 })
 
 export const parseConfig = () => {

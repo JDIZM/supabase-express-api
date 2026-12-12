@@ -20,7 +20,8 @@ import type { Request, Response } from 'express'
 
 export const app = express()
 
-app.set('trust proxy', config.trustProxy)
+// false, not 0: express-rate-limit warns about an unexpected X-Forwarded-For only when it is false.
+app.set('trust proxy', config.trustProxy || false)
 
 app.use(
   helmet({
@@ -34,8 +35,9 @@ app.use(cookieParser())
 app.use(
   pinoHttp({
     logger: logger,
-    // Logs every request.
+    // Logs every request. A 500 is logged here once, at error, with errorHandler's error.
     autoLogging: true,
+    customLogLevel: (_req, res, err) => (err || res.statusCode >= 500 ? 'error' : 'info'),
     genReqId: (req) => req.headers['x-request-id'] || randomUUID(),
     customProps: (req: Request, _res) => ({
       accountId: req.accountId,
