@@ -47,11 +47,12 @@ describe('GET /workspaces', () => {
   it('given a person who is not a member, when they list workspaces, then it is not in the list', async () => {
     const workspaceId = await createWorkspace(ctx.db, await createAccount(ctx.db))
     const outsider = await createAccount(ctx.db)
-    await createWorkspace(ctx.db, outsider)
+    const ownWorkspaceId = await createWorkspace(ctx.db, outsider)
 
     const res = await listFor(outsider)
 
-    expect(idsIn(res)).not.toContain(workspaceId)
+    expect(workspaceId).not.toBe(ownWorkspaceId)
+    expect(idsIn(res)).toEqual([ownWorkspaceId])
   })
 
   it('given a member an admin removed, when they list workspaces, then it is not in the list', async () => {
@@ -59,7 +60,7 @@ describe('GET /workspaces', () => {
     const workspaceId = await createWorkspace(ctx.db, admin)
     const member = await createAccount(ctx.db)
     const membershipId = await addMember(ctx.db, workspaceId, member, 'user')
-    await createWorkspace(ctx.db, member)
+    const ownWorkspaceId = await createWorkspace(ctx.db, member)
     await request(ctx.app)
       .delete(`/workspaces/${workspaceId}/members/${membershipId}`)
       .set('Authorization', bearer(admin))
@@ -67,6 +68,6 @@ describe('GET /workspaces', () => {
 
     const res = await listFor(member)
 
-    expect(idsIn(res)).not.toContain(workspaceId)
+    expect(idsIn(res)).toEqual([ownWorkspaceId])
   })
 })

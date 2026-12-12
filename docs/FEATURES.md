@@ -23,7 +23,6 @@ This document outlines the implemented features in the Supabase Express API proj
 
 - Helmet integration for security headers
 - CORS configuration
-- Cookie parsing and management
 - Error handling middleware
 - Environment-based configuration
 

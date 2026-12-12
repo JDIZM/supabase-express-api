@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
 import request from 'supertest'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { auditLogs } from '@/schema.ts'
+import { accounts, auditLogs } from '@/schema.ts'
 import { bearer, createAccount, createWorkspace, startApp } from '@/test-support/real-app.ts'
 
 // Sentry is the outside service here: the tests read what the app sends to it.
@@ -58,12 +58,68 @@ describe('error replies', () => {
     expect(String(captureException.mock.calls[0]?.[0])).toContain('Failed query')
   })
 
+  // Each of these changes an account and writes its audit entry in one transaction.
+  const auditedChanges = [
+    {
+      name: 'creating an account',
+      send: (superAdmin: string, target: string) =>
+        request(ctx.app)
+          .post('/admin/accounts')
+          .set('Authorization', bearer(superAdmin))
+          .send({ email: `${target}@example.com`, fullName: 'New' }),
+      changed: async (target: string) =>
+        (
+          await ctx.db
+            .select()
+            .from(accounts)
+            .where(eq(accounts.email, `${target}@example.com`))
+        ).length > 0,
+    },
+    {
+      name: 'promoting an account',
+      send: (superAdmin: string, target: string) =>
+        request(ctx.app)
+          .put(`/admin/accounts/${target}/role`)
+          .set('Authorization', bearer(superAdmin))
+          .send({ isSuperAdmin: true }),
+      changed: async (target: string) =>
+        (await ctx.db.select().from(accounts).where(eq(accounts.uuid, target)))[0]?.isSuperAdmin,
+    },
+    {
+      name: 'suspending an account',
+      send: (superAdmin: string, target: string) =>
+        request(ctx.app)
+          .put(`/admin/accounts/${target}/status`)
+          .set('Authorization', bearer(superAdmin))
+          .send({ status: 'suspended' }),
+      changed: async (target: string) =>
+        (await ctx.db.select().from(accounts).where(eq(accounts.uuid, target)))[0]?.status !==
+        'active',
+    },
+  ]
+
+  it.each(auditedChanges)(
+    'given the audit insert fails, when a super admin is $name, then 500 with a generic message and the change is rolled back',
+    async ({ send, changed }) => {
+      const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+      const target = await createAccount(ctx.db)
+
+      const res = await withTableMissing('audit_logs', () => send(superAdmin, target))
+
+      expect(res.status).toBe(500)
+      expect(res.body.message).toBe('Internal server error')
+      expect(res.text).not.toMatch(/Failed query|audit_logs/)
+      expect(await changed(target)).toBeFalsy()
+    }
+  )
+
   // checkAccountStatus runs before every handler: a fault in its query must be reported once.
   it('given the accounts query fails in the account status check, when the request ends, then 500 with a generic message and one Sentry report', async () => {
     const account = await createAccount(ctx.db)
 
+    // /workspaces, not /me: its handler never reads accounts, so only the check can fail here.
     const res = await withTableMissing('accounts', () =>
-      request(ctx.app).get('/me').set('Authorization', bearer(account))
+      request(ctx.app).get('/workspaces').set('Authorization', bearer(account))
     )
 
     expect(res.status).toBe(500)

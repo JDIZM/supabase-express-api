@@ -83,7 +83,7 @@ permissions.set(API_ROUTES.accounts, {
 })
 
 permissions.set(API_ROUTES.accountById, {
-  permissions: { GET: ROLES.Owner, POST: ROLES.Owner, PATCH: ROLES.Owner },
+  permissions: { GET: ROLES.Owner, PATCH: ROLES.Owner },
   authenticated: true,
 })
 
@@ -157,7 +157,7 @@ permissions.set(API_ROUTES.adminAccountStatus, {
 })
 
 permissions.set(API_ROUTES.adminWorkspaces, {
-  permissions: { GET: '', POST: '' },
+  permissions: { GET: '' },
   authenticated: true,
   super: true,
 })
