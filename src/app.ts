@@ -4,6 +4,7 @@ import express from 'express'
 import helmet from 'helmet'
 import { randomUUID } from 'node:crypto'
 import { pinoHttp } from 'pino-http'
+import { config } from './config.ts'
 import { corsOptions } from './cors.ts'
 import { setupSwagger } from './docs/swagger.ts'
 import { logger, permissions } from './helpers/index.ts'
@@ -18,6 +19,8 @@ import './services/sentry.ts' // Initialize Sentry if enabled.
 import type { Request, Response } from 'express'
 
 export const app = express()
+
+app.set('trust proxy', config.trustProxy)
 
 app.use(
   helmet({
@@ -47,9 +50,8 @@ app.use(express.urlencoded({ extended: true }))
 // parse application/json
 app.use(express.json())
 
-// Apply CORS middleware to all routes before defining them
+// Apply CORS middleware to all routes before defining them. It also answers pre-flight requests.
 app.use(cors(corsOptions))
-app.options(/.*/, cors(corsOptions)) // Pre-flight requests
 
 // Apply standard rate limiting to all routes
 app.use(standardRateLimit)

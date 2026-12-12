@@ -2,7 +2,8 @@ import { pino } from 'pino'
 
 export const logger = pino(
   {
-    level: process.env.LOG_LEVEL || 'debug',
+    // src/config.ts sets the configured level (LOG_LEVEL) once .env has loaded.
+    level: 'info',
     redact: {
       paths: [
         'password',

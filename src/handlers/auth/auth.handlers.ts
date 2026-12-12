@@ -47,9 +47,25 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
 
   const signedUp = await signUpWithSupabase(email, password)
 
+  // A registered email gets the same reply as a new one, so signup cannot test which emails have
+  // accounts. Supabase reports a registered email as an error with email confirmation off, and as
+  // a fake user whose accounts insert hits the unique email (23505) with confirmation on.
+  const replySignupReceived = (): void => {
+    const response = apiResponse.success<string>(
+      HttpStatusCode.OK,
+      'Signup received',
+      'Signup successful'
+    )
+    res.status(response.code).send(response)
+  }
+
   if (signedUp instanceof Error) {
+    const code = (signedUp.cause as { code?: string } | undefined)?.code
+    if (code === 'user_already_exists' || code === 'email_exists') {
+      replySignupReceived()
+      return
+    }
     // Don't expose the original error to the client. This is a security risk.
-    // eg "code": "user_already_exists"
     // We also don't want to throw errors in the handler, because they will be caught by the asyncHandler and reported to Sentry.
     const response = apiResponse.error(HttpErrors.Unauthorized('Unable to sign up'))
     res.status(response.code).send(response)
@@ -59,17 +75,17 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
   const { user, session } = signedUp
 
   // Let Supabase provide us the UUID for the account.
-  let dbAccountId: string
   try {
-    dbAccountId = await createDbAccount({ email, fullName, phone, uuid: user.id })
+    await createDbAccount({ email, fullName, phone, uuid: user.id })
   } catch (err) {
+    const isRegistered = (err as { cause?: { code?: string } }).cause?.code === '23505'
     // Delete only a user that this request created, so a retry starts clean. Supabase returns a
     // session only for a new user that needs no email confirmation: with confirmation on, a repeat
     // signup returns the existing user and no session. A unique violation (23505) also means an
     // accounts row already exists.
     // shortcut: a stale accounts row with this email and no Supabase user still blocks signup,
     // fix when account deletion is built.
-    if (session && (err as { cause?: { code?: string } }).cause?.code !== '23505') {
+    if (session && !isRegistered) {
       try {
         const { error } = await getSupabaseAdmin().auth.admin.deleteUser(user.id)
         if (error) throw error
@@ -80,16 +96,16 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
         )
       }
     }
+    // No session: confirmation is on and this is the registered email's fake user. With a session,
+    // a 23505 is the stale-row shortcut above, a real fault.
+    if (isRegistered && !session) {
+      replySignupReceived()
+      return
+    }
     throw err
   }
 
-  const response = apiResponse.success<string>(
-    HttpStatusCode.OK,
-    `Account created in DB with id: ${dbAccountId}`,
-    'Signup successful'
-  )
-
-  res.status(response.code).send(response)
+  replySignupReceived()
 })
 
 export const signInWithPassword = asyncHandler(
