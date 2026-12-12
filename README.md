@@ -191,6 +191,8 @@ Set `LOG_SQL=true` in `.env` to log the SQL and parameters of each query at `deb
 off by default. Parameters hold personal data, so startup fails unless `NODE_ENV` is `development`
 or `test`.
 
+To read the SQL of one query without running it, call `.toSQL()` on the query.
+
 ### Debugging
 
 This project includes VS Code debugging configurations for TypeScript development.
