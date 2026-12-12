@@ -430,6 +430,32 @@ describe('accept an invitation', () => {
   })
 })
 
+describe('cancel at the same time as accept', () => {
+  it('given a cancel and an accept of one invitation at once, then the answers agree with the rows', async () => {
+    for (let round = 0; round < 5; round++) {
+      const ws = await workspace()
+      const invitee = await person()
+      const { token, id } = await invite(ws, invitee.email)
+
+      const [cancelled, accepted] = await Promise.all([
+        request(ctx.app)
+          .delete(`/workspaces/${ws.id}/invitations/${id}`)
+          .set('Authorization', bearer(ws.admin)),
+        accept(token, invitee.id, invitee.email),
+      ])
+
+      // Exactly one wins, and a cancel that answered 200 leaves no member behind.
+      expect([cancelled.status, accepted.status].sort()).toEqual(
+        cancelled.status === 200 ? [200, 400] : [200, 404]
+      )
+      expect((await invitation(id))?.status).toBe(
+        cancelled.status === 200 ? 'cancelled' : 'accepted'
+      )
+      expect(await isMember(ws.id, invitee.id)).toBe(accepted.status === 200)
+    }
+  })
+})
+
 describe('workspace delete', () => {
   it('given a pending invitation, when the workspace is deleted, then the invitation is deleted', async () => {
     const ws = await workspace()
