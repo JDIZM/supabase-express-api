@@ -33,7 +33,7 @@ This document outlines the implemented features in the Supabase Express API proj
 - ESM (ECMAScript Modules) setup
 - TypeScript configuration
 - Automated testing with Vitest
-- DigitalOcean deployment ready
+- A `Dockerfile` for container deploys
 - Development tools integration (ESLint, Prettier)
 - Sentry integration for error tracking
 

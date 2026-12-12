@@ -10,12 +10,12 @@ Zod for schema validation, Pino for structured logging. Workspace-scoped RBAC wi
 
 ## Tooling Baselines
 
-- **pnpm 10.17.1** — pinned via `packageManager`; enable with `corepack enable`
-- **Node >=22** (Volta-managed: 22.16.0)
-- **ESLint 9 flat config** at `eslint.config.js` (typescript-eslint 8)
-- **Prettier 3** at `.prettierrc.json` — no semi, single quotes, 100-col, `trailingComma: "es5"`
+- **Versions** (pnpm, Node, ESLint, TypeScript, Prettier) live in `package.json`. Enable pnpm with
+  `corepack enable`.
+- **ESLint flat config** at `eslint.config.js`
+- **Prettier** at `.prettierrc.json` — no semi, single quotes, 100-col, `trailingComma: "es5"`
 - **Vitest** for unit tests with coverage
-- **TypeScript 5.x strict** with ESM + `.ts` import extensions (`@/` → `src/`)
+- **TypeScript strict** with ESM + `.ts` import extensions (`@/` → `src/`)
 - **pnpm supply-chain guardrails**: `minimumReleaseAge: 1440` blocks sub-24h releases;
   `onlyBuiltDependencies` allowlist gates install-script execution. Extend the allowlist rather
   than disabling it.
@@ -26,7 +26,7 @@ Zod for schema validation, Pino for structured logging. Workspace-scoped RBAC wi
 pnpm dev           # tsx watch + pino-pretty
 pnpm build         # pkgroll ESM bundle
 pnpm tsc:check     # strict typecheck, no emit
-pnpm lint          # eslint --max-warnings 0
+pnpm lint          # eslint --fix --max-warnings 0
 pnpm format        # prettier --write
 pnpm format:check  # prettier --check
 pnpm test          # vitest --run --coverage
@@ -56,14 +56,14 @@ UUID PKs, `created_at` timestamps on every table.
 
 ### Auth & authorization
 
-- Supabase JWT (`getClaims()`) verified in `middleware/isAuthenticated.ts`
-- `middleware/isAuthorized.ts` layers permission checks using the map in `helpers/permissions.ts`
+- Supabase JWT (`getClaims()`) verified in `src/middleware/isAuthenticated.ts`
+- `src/middleware/isAuthorized.ts` layers permission checks using the map in `src/helpers/permissions.ts`
 - Levels: account (SuperAdmin) → workspace (Admin/User) → resource (Owner)
 - Workspace context comes from the `x-workspace-id` header
 
 ### Request flow
 
-1. Rate-limit (`middleware/rateLimiter.ts`) — three tiers (standard/strict/auth)
+1. Rate-limit (`src/middleware/rateLimiter.ts`) — three tiers (standard/strict/auth)
 2. `isAuthenticated` — validates JWT, sets `req.accountId`
 3. `validateRequest({ body?, params?, query? })` — Zod validates and overwrites `req.body`
 4. `isAuthorized` — checks route permissions for the user's roles
@@ -99,7 +99,7 @@ Request IDs come from `x-request-id` (or generated via `randomUUID()`) in `pinoH
 
 ### Adding a dependency that ships install scripts
 
-Add it to `pnpm.onlyBuiltDependencies` in `package.json`. Do not disable the allowlist globally.
+Add it to `onlyBuiltDependencies` in `pnpm-workspace.yaml`. Do not disable the allowlist globally.
 
 ## Conventions & Gotchas
 

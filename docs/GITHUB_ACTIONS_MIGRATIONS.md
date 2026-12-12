@@ -11,10 +11,9 @@
 > — and it needs no secrets, so it works on forks too.
 >
 > **What does NOT exist:** any job that applies migrations to a real
-> database. The `migrate-dev` job described below is present in `main.yml`
-> but **commented out**, along with the conditions for re-enabling it. No
-> deployment step runs migrations against dev, staging or production; that
-> is still manual.
+> database. The `migrate-dev`, `migrate-prod` and deploy jobs were deleted
+> from the workflows. The YAML below is a proposal only. No step runs
+> migrations against dev, staging or production; that is still manual.
 >
 > The section below described the repo before any of this landed; it is
 > kept for the reasoning, with the stale facts corrected inline.
@@ -32,8 +31,8 @@ changes are applied consistently across dev/staging/production.
 The project has three workflows configured:
 
 1. **`pull-request.yml`** - tests on PRs (Node 22, 24 matrix) + `verify-migrations`
-2. **`main.yml`** - tests on main pushes + `verify-migrations`, plus a commented-out `migrate-dev`
-3. **`release.yml`** - tests on releases + commented deployment to prod
+2. **`main.yml`** - tests on main pushes + `verify-migrations`
+3. **`release.yml`** - tests on releases
 
 ### Current Database Setup
 
@@ -181,7 +180,7 @@ jobs:
 
 ### 3. Enhanced Deployment Workflows
 
-Update existing deployment workflows to include migration steps:
+Add migration steps to the deployment workflows you write (none exist today):
 
 #### For `main.yml` (Development Deployment)
 
@@ -211,7 +210,7 @@ deploy-dev:
         POSTGRES_DB: ${{ secrets.DEV_POSTGRES_DB }}
       run: npx drizzle-kit migrate
 
-    # Continue with existing deployment steps...
+    # Continue with your deployment steps...
     - name: Install doctl
       uses: digitalocean/action-doctl@v2
       with:
@@ -247,7 +246,7 @@ deploy-prod:
         POSTGRES_DB: ${{ secrets.PROD_POSTGRES_DB }}
       run: npx drizzle-kit migrate
 
-    # Continue with existing deployment steps...
+    # Continue with your deployment steps...
     - name: Install doctl
       uses: digitalocean/action-doctl@v2
       with:
@@ -435,11 +434,13 @@ If rollback migrations aren't possible:
 
 ### Current Deployment Flow
 
-1. **PR** → `pull-request.yml` (tests only)
-2. **Merge to main** → `main.yml` (test + deploy dev)
-3. **Release** → `release.yml` (test + deploy prod)
+1. **PR** → `pull-request.yml` (tests + `verify-migrations`)
+2. **Merge to main** → `main.yml` (tests + `verify-migrations`)
+3. **Release** → `release.yml` (tests only)
 
-### Enhanced Flow with Migrations
+No workflow deploys or migrates a real environment today.
+
+### Proposed Flow with Migrations
 
 1. **PR** → `pull-request.yml` (tests only)
 2. **Merge to main** → `main.yml` (test + **migrate dev** + deploy dev)

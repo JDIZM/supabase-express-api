@@ -1,8 +1,7 @@
 FROM node:22-alpine AS base
 
-ENV PNPM_VERSION=10.17.1
-
-RUN corepack enable && corepack prepare pnpm@$PNPM_VERSION --activate
+# corepack picks the pnpm version from "packageManager" in package.json
+RUN corepack enable
 
 WORKDIR /app
 
