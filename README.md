@@ -183,6 +183,18 @@ Multi-tenant workspace system with:
 
 Uses [Vitest](https://vitest.dev/) for unit testing. Install the [Vitest VS Code extension](https://marketplace.visualstudio.com/items?itemName=ZixuanChen.vitest-explorer) for the best experience.
 
+The API tests need a Postgres server. Each test file creates its own empty database on it, applies
+the migrations in `drizzle/`, and drops the database at the end. Only the Supabase token check is
+stubbed. Without a server, these tests fail with a message that says how to start one.
+
+```bash
+docker run -d --rm --name api-test-pg -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:17-alpine
+pnpm test
+```
+
+The tests connect with `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER` and `POSTGRES_PASSWORD`
+(defaults: `localhost`, `5432`, `postgres`, `postgres`). Use a server you can throw away.
+
 ### Logging SQL
 
 Set `LOG_SQL=true` in `.env` to log the SQL and parameters of each query at `debug` level. It is

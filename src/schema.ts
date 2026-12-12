@@ -17,9 +17,6 @@ import { z } from 'zod'
 // Validate UUID - direct validator for UUID strings
 export const uuidSchema = z.uuid()
 
-// Validate UUID in object form (for backward compatibility)
-export const uuidObjectSchema = z.object({ uuid: uuidSchema })
-
 // Account status enum
 export const AccountStatus = {
   ACTIVE: 'active',

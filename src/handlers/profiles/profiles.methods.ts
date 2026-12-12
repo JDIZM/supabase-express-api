@@ -36,7 +36,7 @@ export async function createDbProfile(
 }
 
 export async function getProfileById(profileId: string): Promise<ProfileSelectType[]> {
-  const validationResult = uuidSchema.safeParse({ uuid: profileId })
+  const validationResult = uuidSchema.safeParse(profileId)
   if (!validationResult.success) {
     throw new Error(`Invalid profile ID: ${validationResult.error.message}`)
   }

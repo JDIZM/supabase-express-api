@@ -224,7 +224,7 @@ export const updateWorkspaceProfile = asyncHandler(
       return
     }
 
-    const accountValidation = uuidSchema.safeParse({ uuid: accountId })
+    const accountValidation = uuidSchema.safeParse(accountId)
     if (!accountValidation.success) {
       const response = apiResponse.error(
         HttpErrors.ValidationFailed(`Invalid account ID: ${accountValidation.error.message}`)
@@ -233,7 +233,7 @@ export const updateWorkspaceProfile = asyncHandler(
       return
     }
 
-    const workspaceValidation = uuidSchema.safeParse({ uuid: workspaceId })
+    const workspaceValidation = uuidSchema.safeParse(workspaceId)
     if (!workspaceValidation.success) {
       const response = apiResponse.error(
         HttpErrors.ValidationFailed(`Invalid workspace ID: ${workspaceValidation.error.message}`)
@@ -316,7 +316,7 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
     return
   }
 
-  const validationResult = uuidSchema.safeParse({ uuid: workspaceId })
+  const validationResult = uuidSchema.safeParse(workspaceId)
   if (!validationResult.success) {
     const response = apiResponse.error(
       HttpErrors.ValidationFailed(`Invalid workspace ID: ${validationResult.error.message}`)

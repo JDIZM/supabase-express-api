@@ -1,0 +1,69 @@
+import { eq } from 'drizzle-orm'
+import request from 'supertest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { accounts } from '@/schema.ts'
+import { bearer, createAccount, startApp } from '@/test-support/real-app.ts'
+
+let ctx: Awaited<ReturnType<typeof startApp>>
+
+beforeAll(async () => {
+  ctx = await startApp()
+})
+
+afterAll(async () => {
+  await ctx?.stop()
+})
+
+async function isSuperAdmin(accountId: string) {
+  const [row] = await ctx.db
+    .select({ isSuperAdmin: accounts.isSuperAdmin })
+    .from(accounts)
+    .where(eq(accounts.uuid, accountId))
+  return row?.isSuperAdmin
+}
+
+describe('super-admin routes', () => {
+  it('given a super admin, when listing all accounts, then 200', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+
+    const res = await request(ctx.app)
+      .get('/admin/accounts')
+      .set('Authorization', bearer(superAdmin))
+
+    expect(res.status).toBe(200)
+  })
+
+  it('given a normal user, when listing all accounts, then 403 and no data', async () => {
+    const user = await createAccount(ctx.db)
+
+    const res = await request(ctx.app).get('/admin/accounts').set('Authorization', bearer(user))
+
+    expect(res.status).toBe(403)
+    expect(res.body.data).toBeUndefined()
+  })
+
+  it('given a super admin, when promoting another account, then it becomes a super admin', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+    const target = await createAccount(ctx.db)
+
+    const res = await request(ctx.app)
+      .put(`/admin/accounts/${target}/role`)
+      .set('Authorization', bearer(superAdmin))
+      .send({ isSuperAdmin: true })
+
+    expect(res.status).toBe(200)
+    expect(await isSuperAdmin(target)).toBe(true)
+  })
+
+  it('given a normal user, when promoting themself, then 403 and the account is unchanged', async () => {
+    const user = await createAccount(ctx.db)
+
+    const res = await request(ctx.app)
+      .put(`/admin/accounts/${user}/role`)
+      .set('Authorization', bearer(user))
+      .send({ isSuperAdmin: true })
+
+    expect(res.status).toBe(403)
+    expect(await isSuperAdmin(user)).toBe(false)
+  })
+})

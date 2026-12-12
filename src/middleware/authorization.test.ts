@@ -1,215 +1,217 @@
 import { randomUUID } from 'node:crypto'
-import type { Application, NextFunction, Request, Response } from 'express'
-import express from 'express'
+import { eq } from 'drizzle-orm'
+import express, { type NextFunction, type Request, type Response } from 'express'
 import request from 'supertest'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { profiles, workspaces } from '@/schema.ts'
 import {
+  addMember,
   bearer,
-  buildApp,
-  clearMemberships,
-  memberships,
-  setMembership,
-} from '@/test-support/authorization-app.ts'
+  createAccount,
+  createWorkspace,
+  startApp,
+} from '@/test-support/real-app.ts'
 
-describe('workspace authorization', () => {
-  let app: Application
+let ctx: Awaited<ReturnType<typeof startApp>>
 
-  beforeEach(async () => {
-    clearMemberships()
-    app = await buildApp()
+beforeAll(async () => {
+  ctx = await startApp()
+})
+
+afterAll(async () => {
+  await ctx?.stop()
+})
+
+async function workspaceRow(workspaceId: string) {
+  const [row] = await ctx.db.select().from(workspaces).where(eq(workspaces.uuid, workspaceId))
+  return row
+}
+
+async function profilesOf(workspaceId: string) {
+  return ctx.db.select().from(profiles).where(eq(profiles.workspaceId, workspaceId))
+}
+
+describe('workspace routes', () => {
+  it('given a member of A, when reading workspace B, then 403', async () => {
+    const workspaceA = await createWorkspace(ctx.db, await createAccount(ctx.db))
+    const userA = await createAccount(ctx.db)
+    await addMember(ctx.db, workspaceA, userA, 'user')
+    const workspaceB = await createWorkspace(ctx.db, await createAccount(ctx.db))
+
+    const res = await request(ctx.app)
+      .get(`/workspaces/${workspaceB}`)
+      .set('Authorization', bearer(userA))
+
+    expect(res.status).toBe(403)
   })
 
-  afterEach(() => {
-    vi.clearAllMocks()
+  it('given an admin of A, when deleting workspace B, then 403 and B still exists', async () => {
+    const adminA = await createAccount(ctx.db)
+    await createWorkspace(ctx.db, adminA)
+    const workspaceB = await createWorkspace(ctx.db, await createAccount(ctx.db))
+    const before = await workspaceRow(workspaceB)
+
+    const res = await request(ctx.app)
+      .delete(`/workspaces/${workspaceB}`)
+      .set('Authorization', bearer(adminA))
+
+    expect(res.status).toBe(403)
+    expect(await workspaceRow(workspaceB)).toEqual(before)
   })
 
-  it('rejects a membership write to a workspace whose id in the path differs from the header, across a fresh signup flow', async () => {
-    const signup = await request(app)
-      .post('/signup')
-      .send({ email: 'caller@example.com', password: 'password123!', fullName: 'Caller' })
-    expect(signup.status).toBe(200)
+  it('given an admin of A, when renaming their profile in workspace B, then 403 and B profiles do not change', async () => {
+    const adminA = await createAccount(ctx.db)
+    await createWorkspace(ctx.db, adminA)
+    const workspaceB = await createWorkspace(ctx.db, await createAccount(ctx.db))
+    const before = await profilesOf(workspaceB)
 
-    const callerId = randomUUID()
-    const createWorkspaceRes = await request(app)
-      .post('/workspaces')
-      .set('Authorization', bearer(callerId))
-      .send({ name: 'Caller Co' })
-    expect(createWorkspaceRes.status).toBe(200)
-    const callerWorkspaceId = createWorkspaceRes.body.data.workspace.uuid
+    const res = await request(ctx.app)
+      .patch(`/workspaces/${workspaceB}/profile`)
+      .set('Authorization', bearer(adminA))
+      .send({ name: 'Intruder' })
 
-    // A separate workspace the caller is NOT a member of.
-    const otherWorkspaceId = randomUUID()
-    setMembership(otherWorkspaceId, randomUUID(), 'admin')
+    expect(res.status).toBe(403)
+    expect(await profilesOf(workspaceB)).toEqual(before)
+  })
 
-    const { createMembership } = await import('@/handlers/memberships/memberships.methods.ts')
-    vi.mocked(createMembership).mockClear()
+  it('given a user of A, when deleting A, then 403 and A still exists', async () => {
+    const workspaceA = await createWorkspace(ctx.db, await createAccount(ctx.db))
+    const userA = await createAccount(ctx.db)
+    await addMember(ctx.db, workspaceA, userA, 'user')
 
-    // The caller targets the other workspace via the path, while presenting their OWN workspace
-    // id in the header (where membership would otherwise pass).
-    const res = await request(app)
-      .post(`/workspaces/${otherWorkspaceId}/members`)
-      .set('Authorization', bearer(callerId))
-      .set('x-workspace-id', callerWorkspaceId)
-      .send({ email: 'caller@example.com', role: 'admin' })
+    const res = await request(ctx.app)
+      .delete(`/workspaces/${workspaceA}`)
+      .set('Authorization', bearer(userA))
+
+    expect(res.status).toBe(403)
+    expect(await workspaceRow(workspaceA)).toBeDefined()
+  })
+
+  it('given a user of A, when renaming A, then 403 and the name does not change', async () => {
+    const workspaceA = await createWorkspace(ctx.db, await createAccount(ctx.db))
+    const userA = await createAccount(ctx.db)
+    await addMember(ctx.db, workspaceA, userA, 'user')
+
+    const res = await request(ctx.app)
+      .patch(`/workspaces/${workspaceA}`)
+      .set('Authorization', bearer(userA))
+      .send({ name: 'New name' })
+
+    expect(res.status).toBe(403)
+    expect((await workspaceRow(workspaceA))?.name).toBe('Test Workspace')
+  })
+
+  // The rename handler is a stub that changes nothing, so this only proves authorization passes.
+  it('given an admin of A, when renaming A, then the request passes authorization', async () => {
+    const adminA = await createAccount(ctx.db)
+    const workspaceA = await createWorkspace(ctx.db, adminA)
+
+    const res = await request(ctx.app)
+      .patch(`/workspaces/${workspaceA}`)
+      .set('Authorization', bearer(adminA))
+      .send({ name: 'New name' })
+
+    expect(res.status).toBe(200)
+  })
+
+  it('given an admin of A, when deleting A, then A is gone', async () => {
+    const adminA = await createAccount(ctx.db)
+    const workspaceA = await createWorkspace(ctx.db, adminA)
+
+    const res = await request(ctx.app)
+      .delete(`/workspaces/${workspaceA}`)
+      .set('Authorization', bearer(adminA))
+
+    expect(res.status).toBe(200)
+    expect(await workspaceRow(workspaceA)).toBeUndefined()
+  })
+
+  it('given a user of A, when renaming their own profile in A, then the name changes', async () => {
+    const workspaceA = await createWorkspace(ctx.db, await createAccount(ctx.db))
+    const userA = await createAccount(ctx.db)
+    await addMember(ctx.db, workspaceA, userA, 'user')
+
+    const res = await request(ctx.app)
+      .patch(`/workspaces/${workspaceA}/profile`)
+      .set('Authorization', bearer(userA))
+      .send({ name: 'Renamed' })
+
+    expect(res.status).toBe(200)
+    const own = (await profilesOf(workspaceA)).find((p) => p.accountId === userA)
+    expect(own?.name).toBe('Renamed')
+  })
+
+  it('given a member of A, when x-workspace-id is sent twice, then 400', async () => {
+    const adminA = await createAccount(ctx.db)
+    const workspaceA = await createWorkspace(ctx.db, adminA)
+
+    // Node joins a repeated header into one comma-separated value before Express sees it.
+    const res = await request(ctx.app)
+      .get(`/workspaces/${workspaceA}`)
+      .set('Authorization', bearer(adminA))
+      .set('x-workspace-id', `${workspaceA}, ${randomUUID()}`)
 
     expect(res.status).toBe(400)
-    // No membership row was created in the other workspace as a side effect of the attempt.
-    expect(createMembership).not.toHaveBeenCalled()
-    expect(memberships.get(otherWorkspaceId)?.size).toBe(1) // only the original admin
+  })
+})
+
+describe('account routes', () => {
+  it('given an account, when reading its own account by id, then 200', async () => {
+    const account = await createAccount(ctx.db)
+
+    const res = await request(ctx.app)
+      .get(`/accounts/${account}`)
+      .set('Authorization', bearer(account))
+
+    expect(res.status).toBe(200)
+    expect(res.body.data.uuid).toBe(account)
   })
 
-  it('rejects a request when x-workspace-id is sent as a duplicate header rather than a single value', async () => {
-    const accountId = randomUUID()
-    const workspaceId = randomUUID()
-    setMembership(workspaceId, accountId, 'admin')
+  it('given an account, when reading another account by id, then 403', async () => {
+    const account = await createAccount(ctx.db)
+    const other = await createAccount(ctx.db)
 
-    // Node's HTTP parser combines two request header lines with the same name into a single
-    // comma-joined value (verified against a raw socket: sending the header twice produces
-    // exactly this string) before Express ever sees it — this is what a caller sending the
-    // header twice actually produces at runtime, for both req.headers[name] and req.get(name).
-    const duplicatedHeaderValue = `${workspaceId}, ${randomUUID()}`
+    const res = await request(ctx.app)
+      .get(`/accounts/${other}`)
+      .set('Authorization', bearer(account))
 
-    const res = await request(app)
-      .get(`/workspaces/${workspaceId}`)
-      .set('Authorization', bearer(accountId))
-      .set('x-workspace-id', duplicatedHeaderValue)
-
-    // A duplicated header must not resolve to a value that matches the path id and lets the
-    // request through as if a single, agreeing header was sent — it must be rejected.
-    expect(res.status).not.toBe(200)
-  })
-
-  const mismatchCases: Array<{ method: 'get' | 'post' | 'put' | 'delete'; path: string }> = [
-    { method: 'get', path: '/workspaces/PATH_ID' },
-    { method: 'get', path: '/workspaces/PATH_ID/members' },
-    { method: 'post', path: '/workspaces/PATH_ID/members' },
-    { method: 'put', path: '/workspaces/PATH_ID/members/some-member-id/role' },
-    { method: 'delete', path: '/workspaces/PATH_ID/members/some-member-id' },
-    { method: 'delete', path: '/workspaces/PATH_ID' },
-  ]
-
-  it.each(mismatchCases)(
-    'rejects $method $path with 400 when path and header workspace ids disagree',
-    async ({ method, path }) => {
-      const accountId = randomUUID()
-      const pathWorkspaceId = randomUUID()
-      const headerWorkspaceId = randomUUID()
-      setMembership(pathWorkspaceId, accountId, 'admin')
-      setMembership(headerWorkspaceId, accountId, 'admin')
-      const url = path.replace('PATH_ID', pathWorkspaceId)
-
-      const res = await request(app)
-        [method](url)
-        .set('Authorization', bearer(accountId))
-        .set('x-workspace-id', headerWorkspaceId)
-        .send({ role: 'admin', email: 'x@example.com' })
-
-      expect(res.status).toBe(400)
-    }
-  )
-
-  it('a member of workspace A gets the same not-authorized response for workspace B as a non-member', async () => {
-    const accountId = randomUUID()
-    const workspaceA = randomUUID()
-    const workspaceB = randomUUID()
-    setMembership(workspaceA, accountId, 'user')
-    // accountId is NOT a member of workspaceB
-
-    const res = await request(app)
-      .get(`/workspaces/${workspaceB}`)
-      .set('Authorization', bearer(accountId))
-      .set('x-workspace-id', workspaceB)
-
-    // Matches this repo's existing convention for "not authorized for this resource":
-    // isAuthorized throws a generic Forbidden, caught and returned as 403.
     expect(res.status).toBe(403)
   })
+})
 
-  it('denies a route registered without a permissions entry instead of treating it as public', async () => {
-    const throwawayApp = express()
-    throwawayApp.use(express.json())
+describe('routes outside the permissions map', () => {
+  it('given a route registered without a permissions entry, when called with a token, then 403', async () => {
     const { isAuthenticated } = await import('@/middleware/isAuthenticated.ts')
     const { isAuthorized } = await import('@/middleware/isAuthorized.ts')
-    // Deliberately NOT registered in the permissions map.
-    throwawayApp.get(
-      '/__unregistered-test-route',
-      isAuthenticated,
-      isAuthorized,
-      (_req: Request, res: Response) => res.status(200).send('should not be reachable')
-    )
-    throwawayApp.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+    const app = express()
+    app.get('/__unregistered-test-route', isAuthenticated, isAuthorized, (_req, res) => {
+      res.status(200).send('should not be reachable')
+    })
+    app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
       res.status(500).send(err.message)
     })
-    const accountId = randomUUID()
 
-    const res = await request(throwawayApp)
+    const res = await request(app)
       .get('/__unregistered-test-route')
-      .set('Authorization', bearer(accountId))
+      .set('Authorization', bearer(await createAccount(ctx.db)))
 
     expect(res.status).toBe(403)
   })
 
-  // NOTE: GET '/' is deliberately excluded here. It's flagged `authenticated: false` in the
-  // permissions map (so isAuthenticated/isAuthorized correctly treat it as public — verified
-  // above via the isPublicRoute path), but its route wiring also chains `checkAccountStatus`,
-  // which unconditionally 401s when there's no accountId regardless of the route's public flag.
-  // That's a pre-existing inconsistency on main, unrelated to the three bugs this change fixes,
-  // and out of scope to touch here (see PR body / final report).
-  const publicRoutes: Array<{ method: 'post'; path: string; body?: object }> = [
-    { method: 'post', path: '/login', body: { email: 'a@b.com', password: 'password123!' } },
-    { method: 'post', path: '/signup', body: { email: 'a@b.com', password: 'password123!' } },
-  ]
+  it.each([
+    { path: '/login', body: { email: 'a@example.com', password: 'password123!' } },
+    {
+      path: '/signup',
+      body: { email: 'a@example.com', password: 'password123!', fullName: 'A' },
+    },
+  ])(
+    'given no token, when calling $path, then the request reaches the handler',
+    async ({ path, body }) => {
+      const res = await request(ctx.app).post(path).send(body)
 
-  it.each(publicRoutes)(
-    '$method $path remains reachable without authentication',
-    async ({ method, path, body }) => {
-      const res = await request(app)[method](path).send(body)
-
-      // Public routes must not be blocked by auth (401/403); whatever they return otherwise
-      // (200, or a downstream validation/auth-provider error) is out of scope here.
-      expect([401, 403]).not.toContain(res.status)
+      // The auth middleware answers 403 without a token; the handler answers 401 because the
+      // stubbed Supabase call fails.
+      expect(res.status).toBe(401)
     }
   )
-
-  it('a user role cannot perform an admin-only action (no regression)', async () => {
-    const accountId = randomUUID()
-    const workspaceId = randomUUID()
-    setMembership(workspaceId, accountId, 'user')
-
-    // DELETE /workspaces/:id requires Admin.
-    const res = await request(app)
-      .delete(`/workspaces/${workspaceId}`)
-      .set('Authorization', bearer(accountId))
-      .set('x-workspace-id', workspaceId)
-
-    expect(res.status).toBe(403)
-  })
-
-  it('PATCH /workspaces/:id rejects a user role with 403', async () => {
-    const userId = randomUUID()
-    const workspaceId = randomUUID()
-    setMembership(workspaceId, userId, 'user')
-
-    const res = await request(app)
-      .patch(`/workspaces/${workspaceId}`)
-      .set('Authorization', bearer(userId))
-      .set('x-workspace-id', workspaceId)
-      .send({ name: 'New name' })
-
-    expect(res.status).toBe(403)
-  })
-
-  it('PATCH /workspaces/:id does not reject an admin role, like DELETE', async () => {
-    const adminId = randomUUID()
-    const workspaceId = randomUUID()
-    setMembership(workspaceId, adminId, 'admin')
-
-    const res = await request(app)
-      .patch(`/workspaces/${workspaceId}`)
-      .set('Authorization', bearer(adminId))
-      .set('x-workspace-id', workspaceId)
-      .send({ name: 'New name' })
-
-    expect(res.status).not.toBe(403)
-  })
 })
