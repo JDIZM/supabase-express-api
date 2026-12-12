@@ -54,9 +54,12 @@ This template provides a robust foundation for building scalable APIs with:
 #### Workspace Members
 
 - `GET /workspaces/:id/members` - List workspace members
-- `POST /workspaces/:id/members` - Add member (Admin only)
+- `POST /workspaces/:id/members` - Invite a person by email (Admin only). See [Invitations](#invitations)
 - `PUT /workspaces/:id/members/:memberId/role` - Update member role (Admin only)
 - `DELETE /workspaces/:id/members/:memberId` - Remove member (Admin only)
+- `GET /workspaces/:id/invitations` - List pending invitations (Admin only)
+- `DELETE /workspaces/:id/invitations/:invitationId` - Cancel a pending invitation (Admin only)
+- `POST /invitations/accept` - Accept an invitation (any signed-in user with the invited email)
 
 #### Admin Routes (SuperAdmin only)
 
@@ -167,6 +170,7 @@ Multi-tenant workspace system with:
 - **workspaces** - Tenant containers owned by accounts
 - **profiles** - User presence within workspaces
 - **workspace_memberships** - Role-based access control
+- **workspace_invitations** - Pending, accepted, cancelled and expired invitations
 
 ## Development
 
@@ -426,7 +430,7 @@ For **database/API testing**: Use default `pnpm run seed` (local accounts only)
 
 For **authentication testing**: Use `pnpm run seed --supabase=true` and either:
 
-- Disable email confirmation in Supabase Auth settings, OR
+- Disable email confirmation in Supabase Auth settings (local testing only; see [Invitations](#invitations)), OR
 - Manually confirm users in Supabase dashboard after seeding
 - Replace test emails with working emails in `src/services/db/seeds/accounts.ts`
 
@@ -649,6 +653,31 @@ This ensures profile data is always accessed with proper workspace authorization
 ## Supabase Auth
 
 see the [documentation for more information](https://supabase.com/docs/reference/javascript/auth-api) on how to use Supabase Auth with this project.
+
+## Invitations
+
+A person joins a workspace only when they accept an invitation, signed in with the email it was
+sent to. An admin cannot add a person directly.
+
+1. An admin calls `POST /workspaces/:id/members` with `{ "email", "role" }`. This stores a pending
+   invitation and returns `{ invitation, token }`. The answer is the same whether or not the email
+   has an account.
+2. **Your project sends the token to the person.** This API sends no email. Add your email step
+   where you call the create endpoint, for example a link such as
+   `https://your-app.example/invitations/accept?token=<token>`. The token is returned only once.
+3. The person signs in and calls `POST /invitations/accept` with `{ "token" }`. The API compares
+   the email in their verified Supabase token with the invitation, in lower case. On a match it
+   creates the membership and the profile in one transaction.
+
+An invitation expires after 14 days. A workspace has at most one pending invitation for an email.
+The database stores only the SHA-256 hash of the token.
+
+> **Turn on email confirmation in Supabase** (Authentication → Sign In / Providers → Email →
+> Confirm email) in every environment where invitations are used. Without it, anybody can sign
+> up with an email they do not own, and the email match then proves nothing.
+
+Breaking change: `POST /workspaces/:id/members` used to add an existing account at once. It now
+creates an invitation, and the response shape changed.
 
 ## CI/CD Database Migrations
 

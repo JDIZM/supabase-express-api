@@ -23,7 +23,9 @@ import {
   ErrorResponseSchema,
   // Request schemas
   LoginRequestSchema,
-  MemberCreateSchema,
+  InvitationAcceptSchema,
+  InvitationCreateSchema,
+  InvitationSchema,
   MemberRoleUpdateSchema,
   MembershipResponseDataSchema,
   MembershipSchema,
@@ -71,7 +73,9 @@ registry.register('WorkspaceCreate', WorkspaceCreateSchema)
 registry.register('Profile', ProfileSchema)
 registry.register('ProfileUpdate', ProfileUpdateSchema)
 registry.register('Membership', MembershipSchema)
-registry.register('MemberCreate', MemberCreateSchema)
+registry.register('InvitationCreate', InvitationCreateSchema)
+registry.register('InvitationAccept', InvitationAcceptSchema)
+registry.register('Invitation', InvitationSchema)
 registry.register('SuccessResponse', SuccessResponseSchema)
 registry.register('ErrorResponse', ErrorResponseSchema)
 registry.register('Pagination', PaginationSchema)
@@ -690,42 +694,146 @@ registry.registerPath({
 registry.registerPath({
   method: 'post',
   path: '/workspaces/{id}/members',
-  summary: 'Add workspace member',
-  description: 'Add a new member to a workspace',
+  summary: 'Invite a person to the workspace',
+  description:
+    'Creates a pending invitation and no membership. The person joins when they accept it, ' +
+    'signed in with the invited email. The token is returned once; the project sends it to the person.',
   security: [{ bearerAuth: [] }],
   tags: ['Members'],
   request: {
-    params: z.object({
-      id: z.uuid(),
-    }),
-    headers: z.object({
-      'x-workspace-id': z.uuid().optional(),
-    }),
-    body: {
+    params: z.object({ id: z.uuid() }),
+    headers: z.object({ 'x-workspace-id': z.uuid().optional() }),
+    body: { content: { 'application/json': { schema: InvitationCreateSchema } } },
+  },
+  responses: {
+    201: {
+      description: 'Invitation created',
       content: {
         'application/json': {
-          schema: MemberCreateSchema,
+          schema: SuccessResponseSchema.extend({
+            data: z.object({ invitation: InvitationSchema, token: z.string() }),
+          }),
+        },
+      },
+    },
+    409: {
+      description: 'A pending invitation already exists for this email',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
         },
       },
     },
   },
+})
+
+registry.registerPath({
+  method: 'get',
+  path: '/workspaces/{id}/invitations',
+  summary: 'List pending invitations',
+  description: 'The pending invitations of the workspace that have not expired (Admin only)',
+  security: [{ bearerAuth: [] }],
+  tags: ['Members'],
+  request: {
+    params: z.object({ id: z.uuid() }),
+    headers: z.object({ 'x-workspace-id': z.uuid().optional() }),
+  },
   responses: {
-    201: {
-      description: 'Member added successfully',
+    200: {
+      description: 'Pending invitations',
       content: {
         'application/json': {
           schema: SuccessResponseSchema.extend({
-            data: z.object({
-              account: AccountSchema,
-              profile: ProfileSchema,
-              membership: MembershipSchema,
-            }),
+            data: z.object({ invitations: z.array(InvitationSchema) }),
+          }),
+        },
+      },
+    },
+  },
+})
+
+registry.registerPath({
+  method: 'delete',
+  path: '/workspaces/{id}/invitations/{invitationId}',
+  summary: 'Cancel an invitation',
+  description: 'Cancel a pending invitation of the workspace (Admin only)',
+  security: [{ bearerAuth: [] }],
+  tags: ['Members'],
+  request: {
+    params: z.object({ id: z.uuid(), invitationId: z.uuid() }),
+    headers: z.object({ 'x-workspace-id': z.uuid().optional() }),
+  },
+  responses: {
+    200: {
+      description: 'Invitation cancelled',
+      content: {
+        'application/json': {
+          schema: SuccessResponseSchema.extend({
+            data: z.object({ invitation: InvitationSchema }),
           }),
         },
       },
     },
     404: {
-      description: 'Workspace or account not found',
+      description: 'No pending invitation with this id in this workspace',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
+  },
+})
+
+registry.registerPath({
+  method: 'post',
+  path: '/invitations/accept',
+  summary: 'Accept an invitation',
+  description:
+    'Any signed-in user. The email in the verified token must match the invitation. ' +
+    'Creates the membership and the profile.',
+  security: [{ bearerAuth: [] }],
+  tags: ['Members'],
+  request: {
+    body: { content: { 'application/json': { schema: InvitationAcceptSchema } } },
+  },
+  responses: {
+    200: {
+      description: 'Invitation accepted',
+      content: {
+        'application/json': {
+          schema: SuccessResponseSchema.extend({
+            data: z.object({ membership: MembershipSchema, profile: ProfileSchema }),
+          }),
+        },
+      },
+    },
+    400: {
+      description: 'The invitation has expired or is no longer pending',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
+    403: {
+      description: 'The invitation is for a different email',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
+    404: {
+      description: 'No invitation with this token',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
+    409: {
+      description: 'Already a member of the workspace',
       content: {
         'application/json': {
           schema: ErrorResponseSchema,

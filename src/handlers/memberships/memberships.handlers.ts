@@ -1,5 +1,4 @@
-import { MemberCreateSchema, MemberRoleUpdateSchema } from '@/docs/openapi-schemas.ts'
-import { createDbProfile } from '@/handlers/profiles/profiles.methods.ts'
+import { MemberRoleUpdateSchema } from '@/docs/openapi-schemas.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { asyncHandler, getSingleParam } from '@/helpers/request.ts'
@@ -8,7 +7,7 @@ import { db } from '@/services/db/drizzle.ts'
 import type { DbTransaction } from '@/types/database.ts'
 import { and, eq } from 'drizzle-orm'
 import type { Request, Response } from 'express'
-import { checkMembership, createMembership, isValidRole } from './memberships.methods.ts'
+import { isValidRole } from './memberships.methods.ts'
 
 /**
  * Lock the workspace row, then read the membership in that workspace. Membership changes in one
@@ -48,18 +47,6 @@ async function assertNotLastAdmin(tx: DbTransaction, workspaceId: string): Promi
     throw HttpErrors.BadRequest('Cannot remove the last admin from the workspace')
   }
 }
-
-export const createMembershipHandler = asyncHandler(
-  async (req: Request, res: Response): Promise<void> => {
-    const { workspaceId, accountId, role } = req.body
-
-    const membership = await createMembership(workspaceId, accountId, role)
-
-    const response = apiResponse.success(HttpStatusCode.OK, membership, 'Membership created')
-
-    res.status(response.code).send(response)
-  }
-)
 
 /**
  * GET /workspaces/:id/members
@@ -114,99 +101,6 @@ export const getWorkspaceMembers = asyncHandler(
         memberCount: members.length,
       },
       'Workspace members retrieved successfully'
-    )
-
-    res.status(response.code).send(response)
-  }
-)
-
-/**
- * POST /workspaces/:id/members
- * Add a member to workspace (must be existing account)
- * Requires: Admin role in the workspace
- * Body: { email: string, role: "admin" | "user", profileName?: string }
- */
-export const addWorkspaceMember = asyncHandler(
-  async (req: Request, res: Response): Promise<void> => {
-    // See getWorkspaceMembers above: req.workspaceId is the resolved, isAuthorized-verified id.
-    const workspaceId = req.workspaceId
-
-    const validation = MemberCreateSchema.safeParse(req.body)
-    if (!validation.success) {
-      const response = apiResponse.error(
-        HttpErrors.ValidationFailed(`Invalid request data: ${validation.error.message}`)
-      )
-      res.status(response.code).send(response)
-      return
-    }
-
-    const { email, role, profileName } = validation.data
-
-    if (!workspaceId) {
-      const response = apiResponse.error(HttpErrors.MissingParameter('Workspace ID'))
-      res.status(response.code).send(response)
-      return
-    }
-
-    if (!email || !role) {
-      const response = apiResponse.error(HttpErrors.ValidationFailed('Email and role are required'))
-      res.status(response.code).send(response)
-      return
-    }
-
-    if (!isValidRole(role)) {
-      const response = apiResponse.error(
-        HttpErrors.ValidationFailed("Invalid role. Must be 'admin' or 'user'")
-      )
-      res.status(response.code).send(response)
-      return
-    }
-
-    const [account] = await db.select().from(accounts).where(eq(accounts.email, email)).limit(1)
-
-    if (!account) {
-      const response = apiResponse.error(HttpErrors.NotFound('Account'))
-      res.status(response.code).send(response)
-      return
-    }
-
-    const [isMember] = await checkMembership(account.uuid, workspaceId)
-
-    if (isMember) {
-      const response = apiResponse.error(
-        HttpErrors.Conflict('User is already a member of this workspace')
-      )
-      res.status(response.code).send(response)
-      return
-    }
-
-    // Create membership and profile in a transaction
-    const result = await db.transaction(async (tx) => {
-      const membership = await createMembership(workspaceId, account.uuid, role, tx)
-      const profile = await createDbProfile(
-        {
-          name: profileName || account.fullName || 'New Member',
-          accountId: account.uuid,
-          workspaceId: workspaceId,
-        },
-        tx
-      )
-
-      return { membership, profile }
-    })
-
-    const response = apiResponse.success(
-      HttpStatusCode.CREATED,
-      {
-        membership: result.membership,
-        profile: result.profile,
-        account: {
-          uuid: account.uuid,
-          fullName: account.fullName,
-          email: account.email,
-        },
-      },
-      `Added ${email} to workspace as ${role}`
     )
 
     res.status(response.code).send(response)
