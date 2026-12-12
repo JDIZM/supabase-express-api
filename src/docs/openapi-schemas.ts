@@ -182,7 +182,7 @@ export const SignupRequestSchema = z
     email: z.email().describe('User email address'),
     password: z.string().min(6).describe('User password'),
     fullName: z.string().min(1).describe('User full name'),
-    phone: z.string().optional().describe('User phone number'),
+    phone: z.string().max(256).optional().describe('User phone number'),
   })
   .openapi('SignupRequest')
 

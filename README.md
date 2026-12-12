@@ -482,7 +482,7 @@ This project uses **RLS with deny-all policy** as defense-in-depth:
 |----------|---------|---------|
 | `DATABASE_URL` | Drizzle ORM data queries | API |
 | `SUPABASE_PUBLISHABLE_KEY` | Auth operations (getClaims, signIn) | API |
-| `SUPABASE_SECRET_KEY` | Admin operations (optional) | API |
+| `SUPABASE_SECRET_KEY` | Admin operations (optional). Signup needs it to remove the auth user when the account insert fails | API |
 
 **Key formats (2025+):**
 
