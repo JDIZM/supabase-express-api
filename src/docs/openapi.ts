@@ -195,11 +195,11 @@ registry.registerPath({
   },
   responses: {
     200: {
-      description: 'Account created successfully',
+      description: 'Signup received. A registered email gets the same reply as a new one.',
       content: {
         'application/json': {
           schema: SuccessResponseSchema.extend({
-            data: z.string().describe('Confirmation message'),
+            data: z.string().describe('Always "Signup received"'),
           }),
         },
       },

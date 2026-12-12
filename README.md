@@ -204,6 +204,16 @@ or `test`.
 
 To read the SQL of one query without running it, call `.toSQL()` on the query.
 
+### Startup settings
+
+- `NODE_ENV` must be `development`, `production` or `test`, in the shell or in `.env`. Startup
+  fails when it is not set. A value in the shell wins over `.env`. `NODE_ENV=production` set only
+  in `.env` still turns on the production checks.
+- `LOG_LEVEL` is one of pino's levels. The default is `info` in production and `debug` otherwise.
+- `TRUST_PROXY` is the number of proxies in front of the app, for example `1` behind one load
+  balancer. The default `0` trusts none. Without it, the rate limiter counts every client behind
+  the proxy as one address.
+
 ### Debugging
 
 This project includes VS Code debugging configurations for TypeScript development.
