@@ -93,6 +93,13 @@ const configSchema = z.object({
     'SUPABASE_PUBLISHABLE_KEY is required. Get it from `supabase status` or your Supabase dashboard.'
   ),
   supabaseSecretKey: z.string().optional(),
+  // Query parameters hold personal data, so SQL logging is development-only.
+  logSql: z
+    .stringbool()
+    .default(false)
+    .refine((on) => !(on && STAGE === 'production'), {
+      message: 'LOG_SQL must not be enabled in production: query parameters contain personal data',
+    }),
 })
 
 export const parseConfig = () => {
@@ -108,6 +115,7 @@ export const parseConfig = () => {
     supabaseUrl: process.env.SUPABASE_URL || 'https://example.supabase.co',
     supabasePublishableKey: process.env.SUPABASE_PUBLISHABLE_KEY,
     supabaseSecretKey: process.env.SUPABASE_SECRET_KEY,
+    logSql: process.env.LOG_SQL || undefined,
   }
 
   const result = configSchema.safeParse(rawConfig)

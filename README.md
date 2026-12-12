@@ -185,6 +185,13 @@ Multi-tenant workspace system with:
 
 Uses [Vitest](https://vitest.dev/) for unit testing. Install the [Vitest VS Code extension](https://marketplace.visualstudio.com/items?itemName=ZixuanChen.vitest-explorer) for the best experience.
 
+### Logging SQL
+
+Set `LOG_SQL=true` in `.env` to log the SQL and parameters of each query at `debug` level
+(`LOG_LEVEL` must allow it; the default does). It is off by default. Parameters hold personal data,
+so startup fails if `LOG_SQL` is on with `NODE_ENV=production`. To examine one query without
+running it, call `.toSQL()` on it.
+
 ### Debugging
 
 This project includes VS Code debugging configurations for TypeScript development.

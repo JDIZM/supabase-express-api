@@ -107,4 +107,25 @@ describe('parseConfig', () => {
     const calls = (logger.error as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]))
     expect(calls.some((msg) => msg.includes('supabaseUrl'))).toBe(true)
   })
+
+  it('fails startup when LOG_SQL is on in production, because query parameters hold personal data', async () => {
+    Object.assign(process.env, REQUIRED_PROD_ENV, { LOG_SQL: 'true' })
+
+    vi.resetModules()
+
+    await expect(import('./config.ts')).rejects.toThrow('Configuration validation failed')
+  })
+
+  it.each([
+    { label: 'unset', value: undefined, expected: false },
+    { label: 'empty, as `LOG_SQL=` leaves it', value: '', expected: false },
+    { label: 'true', value: 'true', expected: true },
+  ])('outside production, LOG_SQL $label gives logSql=$expected', async ({ value, expected }) => {
+    Object.assign(process.env, { NODE_ENV: 'development', SUPABASE_PUBLISHABLE_KEY: 'key' })
+    if (value === undefined) delete process.env.LOG_SQL
+    else process.env.LOG_SQL = value
+    vi.resetModules()
+
+    expect((await import('./config.ts')).config.logSql).toBe(expected)
+  })
 })

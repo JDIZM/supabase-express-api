@@ -26,4 +26,9 @@ pool
     process.exit(1)
   })
 
-export const db = drizzle(pool, { schema })
+export const db = drizzle(pool, {
+  schema,
+  logger: config.logSql
+    ? { logQuery: (query, params) => logger.debug({ sql: query, params }, 'sql') }
+    : false,
+})
