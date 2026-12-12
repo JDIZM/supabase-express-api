@@ -5,6 +5,7 @@ import {
   accounts,
   profileInsertSchema,
   profiles,
+  workspaceInvitations,
   workspaceMemberships,
   workspaces,
 } from '@/schema.ts'
@@ -266,12 +267,6 @@ export const updateWorkspaceProfile = asyncHandler(
   }
 )
 
-export async function inviteMembers(_req: Request, res: Response): Promise<void> {
-  // TODO have to be existing users; it's just adding a user with a role.
-  // TODO check the person making the request has the correct permissions to add users and set roles.
-  res.status(200).send('inviteMembers')
-}
-
 /**
  * DELETE /workspaces/:id
  * Delete a workspace (admin only)
@@ -314,6 +309,8 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
 
     // Delete all memberships
     await tx.delete(workspaceMemberships).where(eq(workspaceMemberships.workspaceId, workspaceId))
+
+    await tx.delete(workspaceInvitations).where(eq(workspaceInvitations.workspaceId, workspaceId))
 
     // Delete the workspace
     await tx.delete(workspaces).where(eq(workspaces.uuid, workspaceId))

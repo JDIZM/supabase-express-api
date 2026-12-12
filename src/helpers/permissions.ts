@@ -15,6 +15,9 @@ export const API_ROUTES = {
   workspaceMembers: '/workspaces/:id/members',
   workspaceMemberRole: '/workspaces/:id/members/:memberId/role',
   workspaceMemberRemove: '/workspaces/:id/members/:memberId',
+  workspaceInvitations: '/workspaces/:id/invitations',
+  workspaceInvitationById: '/workspaces/:id/invitations/:invitationId',
+  invitationAccept: '/invitations/accept',
   // Admin routes
   adminAccounts: '/admin/accounts',
   adminAccountRole: '/admin/accounts/:id/role',
@@ -105,7 +108,25 @@ permissions.set(API_ROUTES.workspaceProfile, {
 })
 
 permissions.set(API_ROUTES.workspaceMembers, {
+  // POST invites a person by email; they join only when they accept.
   permissions: { GET: ROLES.User, POST: ROLES.Admin },
+  authenticated: true,
+})
+
+permissions.set(API_ROUTES.workspaceInvitations, {
+  permissions: { GET: ROLES.Admin },
+  authenticated: true,
+})
+
+permissions.set(API_ROUTES.workspaceInvitationById, {
+  permissions: { DELETE: ROLES.Admin },
+  authenticated: true,
+})
+
+// Any signed-in user: they have no membership yet. The handler finds the invitation by its token
+// and requires the email of the verified token to match it.
+permissions.set(API_ROUTES.invitationAccept, {
+  permissions: { POST: '' },
   authenticated: true,
 })
 
