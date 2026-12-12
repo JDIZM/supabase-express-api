@@ -11,10 +11,9 @@
 > — and it needs no secrets, so it works on forks too.
 >
 > **What does NOT exist:** any job that applies migrations to a real
-> database. The `migrate-dev` job described below is present in `main.yml`
-> but **commented out**, along with the conditions for re-enabling it. No
-> deployment step runs migrations against dev, staging or production; that
-> is still manual.
+> database. The `migrate-dev`, `migrate-prod` and deploy jobs were deleted
+> from the workflows. The YAML below is a proposal only. No step runs
+> migrations against dev, staging or production; that is still manual.
 >
 > The section below described the repo before any of this landed; it is
 > kept for the reasoning, with the stale facts corrected inline.
@@ -32,8 +31,8 @@ changes are applied consistently across dev/staging/production.
 The project has three workflows configured:
 
 1. **`pull-request.yml`** - tests on PRs (Node 22, 24 matrix) + `verify-migrations`
-2. **`main.yml`** - tests on main pushes + `verify-migrations`, plus a commented-out `migrate-dev`
-3. **`release.yml`** - tests on releases + commented deployment to prod
+2. **`main.yml`** - tests on main pushes + `verify-migrations`
+3. **`release.yml`** - tests on releases
 
 ### Current Database Setup
 

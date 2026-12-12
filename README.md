@@ -454,27 +454,29 @@ Be sure to update the seeds as new migrations are added.
 
 ### Row Level Security (RLS)
 
-This project uses **RLS with deny-all policy** as defense-in-depth:
+Row-level security (RLS) is a Postgres feature. It hides table rows from a database role unless a
+policy allows them. This project turns RLS on for every table and adds no policies, so the
+default is "deny".
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│ Data Queries: API → Drizzle ORM → PostgreSQL                │
-│               (Bypasses RLS via DATABASE_URL)               │
-├─────────────────────────────────────────────────────────────┤
-│ Auth: API uses supabase.auth.getClaims() for JWT verify     │
-│       (Works with publishable key, not affected by RLS)     │
-├─────────────────────────────────────────────────────────────┤
-│ Direct Access: Blocked by RLS (no policies = deny all)      │
-│                If publishable key leaks, queries return []  │
-└─────────────────────────────────────────────────────────────┘
-```
+**What RLS protects here: the Supabase Data API only.** The Data API is the REST interface that
+Supabase puts in front of your database. A caller who has your publishable key can reach it
+directly. RLS stops that caller from reading or writing rows.
 
-**How it works:**
+**What RLS does not protect: this API.** The API connects to Postgres as `POSTGRES_USER`. That
+role owns the tables (it is the role that ran `pnpm migrate`) or has `BYPASSRLS`, so RLS does
+not filter its queries. The API enforces tenancy in application code instead:
+`src/middleware/isAuthorized.ts`, `src/helpers/permissions.ts` and the `WHERE` clauses in
+`src/handlers/`. A missing check there has no second layer below it.
 
-- ✅ RLS enabled on all data tables with **no policies** (deny all). `pnpm migrate` applies it: each table in `src/schema.ts` ends with `.enableRLS()`, and CI fails if a table does not have it
-- ✅ The API connects as `POSTGRES_USER` (Drizzle ORM). That role must own the tables (the role that ran `pnpm migrate`) or have `BYPASSRLS`, so RLS does not filter it. Any other role sees no rows
-- ✅ Auth endpoints (`/auth/v1/*`) are not affected by RLS
-- ✅ If publishable key leaks, direct data queries return empty results
+- `pnpm migrate` applies RLS. Each table in `src/schema.ts` ends with `.enableRLS()`, and CI
+  fails if a table does not have it.
+- Any database role other than the owner sees no rows.
+- Auth endpoints (`/auth/v1/*`) are not affected by RLS.
+
+**If your project does not use the Data API, turn it off**, or do not expose the `public`
+schema to it. This API never uses the Data API, so for most projects that is the safer setting.
+Locally, the `[api]` section of `supabase/config.toml` controls this. For a hosted project, use the
+Data API settings in the Supabase dashboard.
 
 ### Supabase Keys
 
@@ -635,31 +637,9 @@ and on pushes to `main`. It applies the full migration chain to a throwaway
 from empty. It needs no secrets, so it also runs on forks. This is what
 catches a broken or conflicting migration *before* it reaches anything real.
 
-**Deployment (currently disabled).** Applying migrations to a real
-environment on merge — the "migrate on deploy" step — is commented out in
-`.github/workflows/main.yml`. It pointed at a Supabase dev project that has
-since been torn down, so it could only fail, and a permanently red `main`
-teaches everyone to ignore CI. Re-enable it by setting `DEV_DATABASE_URL` to
-a live environment and uncommenting the `migrate-dev` job.
-
-**Production**: still runs on creating a GitHub release (`release.yml`,
-using `PROD_DATABASE_URL`).
-
-### Setup GitHub Secrets
-
-1. Go to your repository's Settings > Secrets and variables > Actions
-2. Add the following secrets:
-
-   - `DEV_DATABASE_URL`: Development database connection string
-   - `PROD_DATABASE_URL`: Production database connection string
-
-   Format: `postgresql://user:password@host:5432/database?sslmode=require`
-
-### How It Works
-
-1. **On merge to main**: The `migrate-dev` job automatically runs pending migrations against your development database
-2. **On release**: The `migrate-prod` job runs migrations against production
-3. Migrations must succeed before any deployment steps run
+**Deployment (none).** No workflow applies migrations to a real database or
+deploys the app. This template has no environment to deploy to. When you add
+one, run `pnpm migrate` against it as a step in your own deploy workflow.
 
 ### Using Supabase Branching (Recommended)
 
