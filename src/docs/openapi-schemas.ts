@@ -10,6 +10,7 @@ import {
   workspaceMembershipSelectSchema,
   workspaceMembershipInsertSchema,
   auditLogSelectSchema,
+  workspaceInvitationSelectSchema,
 } from '@/schema.ts'
 
 // Extend Zod with OpenAPI functionality
@@ -57,15 +58,10 @@ export const InvitationAcceptSchema = z
   })
   .openapi('InvitationAccept')
 
+// What an admin sees: the token hash and internal ids stay out.
 export const InvitationSchema = z
-  .object({
-    uuid: z.uuid(),
-    email: z.email(),
-    role: z.enum(['admin', 'user']),
-    status: z.enum(['pending', 'accepted', 'cancelled', 'expired']),
-    createdAt: z.string().nullable(),
-    expiresAt: z.string(),
-  })
+  .object(workspaceInvitationSelectSchema.shape)
+  .omit({ tokenHash: true, workspaceId: true, createdBy: true })
   .openapi('Invitation')
 
 export const ProfileUpdateSchema = z

@@ -60,7 +60,6 @@ export const isAuthenticated = async (
 
   try {
     const verifiedToken = await verifyToken(token)
-    logger.debug(verifiedToken, 'verifiedToken')
 
     if (!verifiedToken) {
       throw new Error('Invalid token')

@@ -14,7 +14,7 @@ import {
 } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import type { DbTransaction } from '@/types/database.ts'
-import { and, asc, eq, gt, lte } from 'drizzle-orm'
+import { and, asc, eq, gt, lte, sql } from 'drizzle-orm'
 import type { Request, Response } from 'express'
 
 const INVITATION_LIFETIME_MS = 14 * 24 * 60 * 60 * 1000
@@ -74,6 +74,23 @@ export const createInvitation = asyncHandler(async (req: Request, res: Response)
   // The answer never depends on whether the email has an account: this handler does not look.
   const invitation = await db.transaction(async (tx) => {
     await lockWorkspace(tx, workspaceId)
+
+    // A member needs no invitation, and one left pending would let them back in after removal.
+    // The admin can already list members' emails, so this answer reveals nothing new.
+    const [member] = await tx
+      .select({ uuid: workspaceMemberships.uuid })
+      .from(workspaceMemberships)
+      .innerJoin(accounts, eq(workspaceMemberships.accountId, accounts.uuid))
+      .where(
+        and(
+          eq(workspaceMemberships.workspaceId, workspaceId),
+          sql`lower(${accounts.email}) = ${email}`
+        )
+      )
+
+    if (member) {
+      throw HttpErrors.Conflict('This email belongs to a member of the workspace')
+    }
 
     // A pending invitation past its expiry must not block a new one.
     await tx
@@ -239,6 +256,23 @@ export const acceptInvitation = asyncHandler(async (req: Request, res: Response)
     }
 
     if (invitation.status !== 'pending' || invitation.expiresAt <= new Date()) {
+      throw HttpErrors.BadRequest('This invitation has expired or is no longer pending')
+    }
+
+    // An invitation lives only as long as its inviter is an admin here. Removing or demoting an
+    // admin then also ends the invitations they made, for example to a second address of theirs.
+    const [inviter] = await tx
+      .select({ uuid: workspaceMemberships.uuid })
+      .from(workspaceMemberships)
+      .where(
+        and(
+          eq(workspaceMemberships.accountId, invitation.createdBy),
+          eq(workspaceMemberships.workspaceId, invitation.workspaceId),
+          eq(workspaceMemberships.role, 'admin')
+        )
+      )
+
+    if (!inviter) {
       throw HttpErrors.BadRequest('This invitation has expired or is no longer pending')
     }
 

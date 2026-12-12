@@ -171,6 +171,8 @@ export const workspaceInvitations = pgTable(
   ]
 ).enableRLS()
 
+export const workspaceInvitationSelectSchema = createSelectSchema(workspaceInvitations)
+
 // Audit Log table for tracking admin operations and sensitive actions
 export const auditLogs = pgTable(
   'audit_logs',

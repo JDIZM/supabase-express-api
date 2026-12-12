@@ -3,7 +3,14 @@ import { assertActsAsOwner } from '@/handlers/workspaces/workspaces.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { asyncHandler, getSingleParam } from '@/helpers/request.ts'
-import { accounts, profiles, uuidSchema, workspaceMemberships, workspaces } from '@/schema.ts'
+import {
+  accounts,
+  profiles,
+  uuidSchema,
+  workspaceInvitations,
+  workspaceMemberships,
+  workspaces,
+} from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import type { DbTransaction } from '@/types/database.ts'
 import { and, eq } from 'drizzle-orm'
@@ -244,6 +251,25 @@ export const removeMember = asyncHandler(async (req: Request, res: Response): Pr
 
     // Remove membership
     await tx.delete(workspaceMemberships).where(eq(workspaceMemberships.uuid, memberId))
+
+    // A pending invitation to the removed person would let them straight back in.
+    const [removed] = await tx
+      .select({ email: accounts.email })
+      .from(accounts)
+      .where(eq(accounts.uuid, membershipToRemove.accountId))
+
+    if (removed) {
+      await tx
+        .update(workspaceInvitations)
+        .set({ status: 'cancelled' })
+        .where(
+          and(
+            eq(workspaceInvitations.workspaceId, workspaceId),
+            eq(workspaceInvitations.email, removed.email.toLowerCase()),
+            eq(workspaceInvitations.status, 'pending')
+          )
+        )
+    }
   })
 
   const response = apiResponse.success(

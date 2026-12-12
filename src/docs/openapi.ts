@@ -819,6 +819,14 @@ registry.registerPath({
         },
       },
     },
+    401: {
+      description: 'Not signed in, or no account for the signed-in user',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
     403: {
       description: 'The invitation is for a different email',
       content: {
