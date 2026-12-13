@@ -29,6 +29,7 @@ This template provides a robust foundation for building scalable APIs with:
 #### Authentication
 
 - `POST /login` - User authentication
+- `POST /refresh` - Swap a refresh token for new tokens
 - `POST /signup` - User registration
 
 #### User Profile
@@ -111,7 +112,7 @@ This template provides a robust foundation for building scalable APIs with:
 4. **Configure environment** (edit `.env`):
 
    ```bash
-   # Database. The API reads these. `pnpm migrate` also accepts a single
+   # Database. The API and `pnpm migrate` use DATABASE_URL instead when it is set.
    # DATABASE_URL=postgresql://postgres:your-password@localhost:5432/your-database
    POSTGRES_HOST=localhost
    POSTGRES_USER=postgres
@@ -479,10 +480,10 @@ default is "deny".
 Supabase puts in front of your database. A caller who has your publishable key can reach it
 directly. RLS stops that caller from reading or writing rows.
 
-**What RLS does not protect: this API.** The API connects to Postgres as `POSTGRES_USER`. That
-role must own the tables or have `BYPASSRLS`, or RLS hides every row from it. (`pnpm migrate`
-prefers `DATABASE_URL`, so the role that creates the tables can differ from `POSTGRES_USER`.
-Check that they match.) The API enforces tenancy in application code instead:
+**What RLS does not protect: this API.** The API connects to Postgres as the user in
+`DATABASE_URL`, or as `POSTGRES_USER`. That role must own the tables or have `BYPASSRLS`, or RLS
+hides every row from it. (Give `pnpm migrate` the same settings, so the role that creates the
+tables is the role the API uses.) The API enforces tenancy in application code instead:
 `src/middleware/isAuthorized.ts`, `src/helpers/permissions.ts` and the `WHERE` clauses in
 `src/handlers/`. A missing check there has no second layer below it.
 
@@ -509,7 +510,7 @@ counters. A shared store, such as Redis, is the next step once you run more than
 
 | Variable | Purpose | Used By |
 |----------|---------|---------|
-| `POSTGRES_*` | Drizzle ORM data queries (`pnpm migrate` prefers `DATABASE_URL`) | API |
+| `DATABASE_URL` or `POSTGRES_*` | Drizzle ORM data queries and `pnpm migrate`. `DATABASE_URL` wins when set | API |
 | `SUPABASE_PUBLISHABLE_KEY` | Auth operations (getClaims, signIn) | API |
 | `SUPABASE_SECRET_KEY` | Admin operations (optional). Signup needs it to remove the auth user when the account insert fails | API |
 
@@ -567,9 +568,6 @@ docker build . --tag node-express
 # or to build with a specific platform
 docker build . --tag node-express --platform linux/amd64
 
-# or build a specific stage eg dev
-docker build . --target dev --tag node-express
-
 # start the docker container with the settings in .env. -e wins over --env-file, so the prod image
 # runs in production even when .env says development.
 docker run -d -p 4000:4000 --env-file .env -e NODE_ENV=production node-express
@@ -587,6 +585,22 @@ see: https://github.com/privatenumber/pkgroll#aliases
 ## Authentication & Authorization
 
 This project uses JWT bearer token for authentication. The claims, id and sub must be set on the token and the token can be verified and decoded using the configured auth provider.
+
+### Sessions
+
+`POST /login` returns an access token, a refresh token and `expiresIn` (seconds). Send the access
+token as `Authorization: Bearer <token>`. Before it expires, send the refresh token to
+`POST /refresh` as `{ "refreshToken": "..." }`. The reply has the same shape as login. Supabase
+rotates refresh tokens, so keep the new one. A 401 with no detail means the refresh token was not
+accepted: sign in again. A 503 means Supabase could not be reached: try again later.
+
+Refresh does not check the account status. Every route that needs sign-in does, so a suspended
+account's new token is refused there.
+
+Login, signup and refresh each have their own limit of 5 requests per 15 minutes per address.
+Login and refresh count only failed requests. Logins and refreshes together, successful or not,
+also share a limit of 60 per 15 minutes per address: each one is a Supabase call from the
+server's address.
 
 ## Permissions
 
@@ -723,8 +737,15 @@ For information on confguring the app level environment variables see [How to us
 - `SUPABASE_URL`: `https://<supabase-id>.supabase.co`
 - `SUPABASE_PUBLISHABLE_KEY`: `sb_publishable_abcdefghijklm`
 
-The API reads the database settings below, not `DATABASE_URL`. Without `POSTGRES_PASSWORD` it
-fails at startup in production. `DATABASE_URL` is only for `pnpm migrate`.
+Set `DATABASE_URL`, or the settings below. In production the API fails at startup without one
+of `DATABASE_URL` or `POSTGRES_PASSWORD`.
+
+TLS: with the settings below and `NODE_ENV=production`, the API uses TLS and checks the server's
+certificate against Node's trusted CAs. With `DATABASE_URL`, the URL's `sslmode` decides, and in
+production the API and `pnpm migrate` refuse a URL without one (`?sslmode=verify-full`, or
+`?sslmode=disable` to turn TLS off on purpose). If your provider signs its certificate with its own
+CA (Supabase does), download that CA and set the `NODE_EXTRA_CA_CERTS` environment variable to the
+file's path. Do not turn the check off.
 
 - `POSTGRES_HOST`: `<region>.pooler.supabase.com`
 - `POSTGRES_USER`: `postgres.<supabase-id>`

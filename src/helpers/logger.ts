@@ -48,8 +48,10 @@ export const logger = pino(
         '*.authHeader',
         // Config secrets (e.g. accidentally logged via `logger.info({ config })`).
         'db_password',
+        'databaseUrl',
         'supabaseSecretKey',
         '*.db_password',
+        '*.databaseUrl',
         '*.supabaseSecretKey',
       ],
       censor: '[REDACTED]',

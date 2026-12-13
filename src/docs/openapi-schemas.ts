@@ -189,6 +189,12 @@ export const LoginRequestSchema = z
   })
   .openapi('LoginRequest')
 
+export const RefreshRequestSchema = z
+  .object({
+    refreshToken: z.string().min(1).describe('The refresh token from login or the last refresh'),
+  })
+  .openapi('RefreshRequest')
+
 export const SignupRequestSchema = z
   .object({
     email: z.email().describe('User email address'),

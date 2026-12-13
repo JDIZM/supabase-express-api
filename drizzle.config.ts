@@ -43,6 +43,12 @@ function port(): number {
 
 function credentials() {
   const url = env('DATABASE_URL')
+  // Without sslmode, pg connects in plain text. src/config.ts has the same rule.
+  if (url && isProduction && !/[?&]sslmode=/.test(url)) {
+    throw new Error(
+      'DATABASE_URL must set sslmode in production, eg. ?sslmode=verify-full (sslmode=disable turns TLS off)'
+    )
+  }
   if (url) return { url }
 
   return {

@@ -12,6 +12,7 @@ export const HttpStatusCode = {
   UNPROCESSABLE_ENTITY: 422,
   TOO_MANY_REQUESTS: 429,
   INTERNAL_SERVER_ERROR: 500,
+  SERVICE_UNAVAILABLE: 503,
 } as const
 
 export type HttpStatusCode = (typeof HttpStatusCode)[keyof typeof HttpStatusCode]
@@ -48,6 +49,7 @@ export const ErrorCode = {
   // 500 errors
   INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
   DATABASE_ERROR: 'DATABASE_ERROR',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
 
   // Unknown
   UNKNOWN_ERROR: 'UNKNOWN_ERROR',
@@ -144,4 +146,8 @@ export const HttpErrors = {
     new HttpError(HttpStatusCode.INTERNAL_SERVER_ERROR, message, ErrorCode.INTERNAL_SERVER_ERROR),
   DatabaseError: (message = 'Database operation failed') =>
     new HttpError(HttpStatusCode.INTERNAL_SERVER_ERROR, message, ErrorCode.DATABASE_ERROR),
+
+  // 503 Service Unavailable
+  ServiceUnavailable: (message = 'Service unavailable, please try again later') =>
+    new HttpError(HttpStatusCode.SERVICE_UNAVAILABLE, message, ErrorCode.SERVICE_UNAVAILABLE),
 } as const

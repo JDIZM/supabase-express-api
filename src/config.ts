@@ -44,11 +44,22 @@ const configSchema = z.object({
   env: z.enum(stages),
   port: z.coerce.number().int().positive().default(4000),
   appUrl: z.string().min(1),
+  // When set, the pool uses it and ignores POSTGRES_*. In production it must say how to use TLS,
+  // as drizzle.config.ts requires too: without sslmode, pg connects in plain text.
+  databaseUrl: z
+    .string()
+    .optional()
+    .refine((url) => !url || STAGE !== 'production' || /[?&]sslmode=/.test(url), {
+      message:
+        'DATABASE_URL must set sslmode in production, eg. ?sslmode=verify-full (sslmode=disable turns TLS off)',
+    }),
   db_host: z.string().min(1).default('localhost'),
   db_port: z.coerce.number().int().positive().default(5432),
   db_user: z.string().min(1).default('postgres'),
   // Passwords and URLs must be supplied in production; dev/test get safe defaults.
-  db_password: prodSafeString('POSTGRES_PASSWORD is required in production'),
+  db_password: process.env.DATABASE_URL
+    ? z.string().optional()
+    : prodSafeString('POSTGRES_PASSWORD is required in production, unless DATABASE_URL is set'),
   db_name: z.string().min(1).default('postgres'),
   // Self-hosted Supabase / a CNAME'd project URL won't match *.supabase.(co|in) — opt out of the
   // host allowlist explicitly via ALLOW_CUSTOM_SUPABASE_HOST=true rather than being locked out.
@@ -120,6 +131,7 @@ export const parseConfig = () => {
     env: STAGE,
     port: process.env.PORT,
     appUrl: process.env.APP_URL || `http://localhost:${process.env.PORT || 4000}`,
+    databaseUrl: process.env.DATABASE_URL || undefined,
     db_host: process.env.POSTGRES_HOST,
     db_port: process.env.POSTGRES_PORT,
     db_user: process.env.POSTGRES_USER,

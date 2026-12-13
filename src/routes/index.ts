@@ -3,8 +3,13 @@ import { isAuthenticated } from '@/middleware/isAuthenticated.ts'
 import { isAuthorized } from '@/middleware/isAuthorized.ts'
 import { checkAccountStatus } from '@/middleware/checkAccountStatus.ts'
 import { permissions } from '@/helpers/index.ts'
-import { signInWithPassword, signUp } from '@/handlers/auth/auth.handlers.ts'
-import { authRateLimit } from '@/middleware/rateLimiter.ts'
+import { refreshSession, signInWithPassword, signUp } from '@/handlers/auth/auth.handlers.ts'
+import {
+  loginRateLimit,
+  refreshRateLimit,
+  sessionRateLimit,
+  signupRateLimit,
+} from '@/middleware/rateLimiter.ts'
 import {
   createWorkspace,
   fetchWorkspace,
@@ -29,8 +34,23 @@ const { API_ROUTES } = permissions
 
 export function routes(app: Application): void {
   // Authentication routes with stricter rate limiting (no account status check - users need to login to get status updated)
-  app.post(API_ROUTES.login, authRateLimit, isAuthenticated, isAuthorized, signInWithPassword)
-  app.post(API_ROUTES.signUp, authRateLimit, isAuthenticated, isAuthorized, signUp)
+  app.post(
+    API_ROUTES.login,
+    sessionRateLimit,
+    loginRateLimit,
+    isAuthenticated,
+    isAuthorized,
+    signInWithPassword
+  )
+  app.post(
+    API_ROUTES.refresh,
+    sessionRateLimit,
+    refreshRateLimit,
+    isAuthenticated,
+    isAuthorized,
+    refreshSession
+  )
+  app.post(API_ROUTES.signUp, signupRateLimit, isAuthenticated, isAuthorized, signUp)
 
   // User profile route - critical to check status here
   app.get(API_ROUTES.me, isAuthenticated, checkAccountStatus, isAuthorized, getCurrentUser)

@@ -64,7 +64,7 @@ UUID PKs, `created_at` timestamps on every table except `workspace_memberships`.
 
 ### Request flow
 
-1. Rate-limit (`src/middleware/rateLimiter.ts`) — three tiers (standard/admin/auth)
+1. Rate-limit (`src/middleware/rateLimiter.ts`) — `standardRateLimit` on every route, `adminRateLimit` on `/admin/*`, and on the auth routes `loginRateLimit`, `refreshRateLimit` and `signupRateLimit` (5 per 15 minutes; login and refresh count only failures) plus `sessionRateLimit` (60 logins and refreshes per 15 minutes)
 2. `isAuthenticated` — validates JWT, sets `req.accountId`
 3. `validateRequest({ body?, params?, query? })` — Zod validates and overwrites `req.body`
 4. `isAuthorized` — checks route permissions for the user's roles
@@ -135,5 +135,5 @@ pnpm dev
 Required env vars (see `src/config.ts` for the full schema):
 
 - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (and optional `SUPABASE_SECRET_KEY` for admin ops)
-- `POSTGRES_*` connection vars (host/port/user/password/db)
+- `DATABASE_URL` (used in place of `POSTGRES_*` when set; needs `sslmode` in production), or the `POSTGRES_*` connection vars (host/port/user/password/db)
 - `APP_URL`, `PORT`, `NODE_ENV`

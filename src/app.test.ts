@@ -257,7 +257,8 @@ describe('app wiring', () => {
   })
 
   // Without TRUST_PROXY a client cannot pick its own rate-limit key by sending X-Forwarded-For.
-  it('given TRUST_PROXY is not set, when six logins arrive with different X-Forwarded-For addresses, then the sixth is rate limited', async () => {
+  // Only failed logins count, so these use a wrong password.
+  it('given TRUST_PROXY is not set, when six failed logins arrive with different X-Forwarded-For addresses, then the sixth is rate limited', async () => {
     const statuses: number[] = []
     for (let i = 1; i <= 6; i++) {
       const res = await request(ctx.app)

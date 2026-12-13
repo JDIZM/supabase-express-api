@@ -14,17 +14,18 @@ vi.mock('@/handlers/accounts/accounts.methods.ts', () => ({
   createDbAccount: vi.fn(async () => randomUUID()),
 }))
 
-vi.mock('@/services/supabase.ts', () => ({
-  supabase: {
+// Every auth client is this one object, so a test changes its methods through `supabase`.
+vi.mock('@/services/supabase.ts', () => {
+  const supabase = {
     auth: {
       signUp: vi.fn(async ({ email }: { email: string }) => ({
         data: { user: { id: randomUUID(), email } },
         error: null,
       })),
     },
-  },
-  getSupabaseAdmin: vi.fn(),
-}))
+  }
+  return { supabase, createAuthClient: () => supabase, getSupabaseAdmin: vi.fn() }
+})
 
 // Importing the routes reaches the db module, which connects at import time.
 vi.mock('@/services/db/drizzle.ts', () => ({ db: {} }))
