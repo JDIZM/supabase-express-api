@@ -3,7 +3,15 @@ import { isAuthenticated } from '@/middleware/isAuthenticated.ts'
 import { isAuthorized } from '@/middleware/isAuthorized.ts'
 import { adminRateLimit } from '@/middleware/rateLimiter.ts'
 import { checkAccountStatus } from '@/middleware/checkAccountStatus.ts'
+import { validateRequest } from '@/middleware/validateRequest.ts'
 import {
+  accountParams,
+  accountRoleBody,
+  accountStatusBody,
+  accountsQuery,
+  createAccountBody,
+  membershipsQuery,
+  workspacesQuery,
   listAllAccounts,
   createAccountForUser,
   updateAccountRole,
@@ -11,7 +19,12 @@ import {
   listAllWorkspaces,
   listAllMemberships,
 } from '@/handlers/admin/admin.handlers.ts'
-import { getAuditLogs, getAuditLogStats } from '@/handlers/admin/auditLogs.handlers.ts'
+import {
+  auditLogStatsQuerySchema,
+  auditLogsQuerySchema,
+  getAuditLogs,
+  getAuditLogStats,
+} from '@/handlers/admin/auditLogs.handlers.ts'
 
 export function adminRoutes(app: Application): void {
   // All admin routes require authentication, account status check, and SuperAdmin role
@@ -24,6 +37,7 @@ export function adminRoutes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
+    validateRequest({ query: accountsQuery }),
     listAllAccounts
   )
   app.post(
@@ -32,6 +46,7 @@ export function adminRoutes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
+    validateRequest({ body: createAccountBody }),
     createAccountForUser
   )
   app.put(
@@ -40,6 +55,7 @@ export function adminRoutes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
+    validateRequest({ params: accountParams, body: accountRoleBody }),
     updateAccountRole
   )
   app.put(
@@ -48,6 +64,7 @@ export function adminRoutes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
+    validateRequest({ params: accountParams, body: accountStatusBody }),
     updateAccountStatus
   )
 
@@ -58,6 +75,7 @@ export function adminRoutes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
+    validateRequest({ query: workspacesQuery }),
     listAllWorkspaces
   )
 
@@ -68,6 +86,7 @@ export function adminRoutes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
+    validateRequest({ query: membershipsQuery }),
     listAllMemberships
   )
 
@@ -78,6 +97,7 @@ export function adminRoutes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
+    validateRequest({ query: auditLogsQuerySchema }),
     getAuditLogs
   )
   app.get(
@@ -86,6 +106,7 @@ export function adminRoutes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
+    validateRequest({ query: auditLogStatsQuerySchema }),
     getAuditLogStats
   )
 }

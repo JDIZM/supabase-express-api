@@ -14,7 +14,10 @@ import { db } from '@/services/db/drizzle.ts'
 import type { DbTransaction } from '@/types/database.ts'
 import { and, eq, or } from 'drizzle-orm'
 import type { Request, Response } from 'express'
-import { isValidRole } from './memberships.methods.ts'
+import { z } from 'zod'
+
+// Request schema, used by validateRequest in src/routes/index.ts.
+export const memberParams = z.object({ id: uuidSchema, memberId: uuidSchema })
 
 /**
  * Lock the workspace row, then read the membership in that workspace. Membership changes in one
@@ -132,37 +135,11 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
   const workspaceId = req.workspaceId
   const memberId = getSingleParam(req.params.memberId)
 
-  const validation = MemberRoleUpdateSchema.safeParse(req.body)
-  if (!validation.success) {
-    const response = apiResponse.error(
-      HttpErrors.ValidationFailed(`Invalid request data: ${validation.error.message}`)
-    )
-    res.status(response.code).send(response)
-    return
-  }
-
-  const { role } = validation.data
+  const { role } = req.body as z.infer<typeof MemberRoleUpdateSchema>
 
   if (!workspaceId || !memberId) {
     const response = apiResponse.error(
       HttpErrors.ValidationFailed('Workspace ID and Member ID are required')
-    )
-    res.status(response.code).send(response)
-    return
-  }
-
-  const memberValidation = uuidSchema.safeParse(memberId)
-  if (!memberValidation.success) {
-    const response = apiResponse.error(
-      HttpErrors.ValidationFailed(`Invalid member ID: ${memberValidation.error.message}`)
-    )
-    res.status(response.code).send(response)
-    return
-  }
-
-  if (!role || !isValidRole(role)) {
-    const response = apiResponse.error(
-      HttpErrors.ValidationFailed("Invalid role. Must be 'admin' or 'user'")
     )
     res.status(response.code).send(response)
     return
@@ -218,15 +195,6 @@ export const removeMember = asyncHandler(async (req: Request, res: Response): Pr
   if (!workspaceId || !memberId) {
     const response = apiResponse.error(
       HttpErrors.ValidationFailed('Workspace ID and Member ID are required')
-    )
-    res.status(response.code).send(response)
-    return
-  }
-
-  const memberValidation = uuidSchema.safeParse(memberId)
-  if (!memberValidation.success) {
-    const response = apiResponse.error(
-      HttpErrors.ValidationFailed(`Invalid member ID: ${memberValidation.error.message}`)
     )
     res.status(response.code).send(response)
     return

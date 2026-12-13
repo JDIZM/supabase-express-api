@@ -38,6 +38,14 @@ describe('authentication', () => {
 
     expect(res.status).toBe(401)
   })
+
+  it('given no Authorization header, when calling an authenticated route, then a JSON 401 in the usual envelope', async () => {
+    const res = await request(ctx.app).get('/me')
+
+    expect(res.status).toBe(401)
+    expect(res.type).toBe('application/json')
+    expect(res.body).toMatchObject({ code: 401, error: 'UNAUTHORIZED' })
+  })
 })
 
 describe('workspace routes', () => {

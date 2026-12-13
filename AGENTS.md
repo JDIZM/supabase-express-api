@@ -66,8 +66,11 @@ UUID PKs, `created_at` timestamps on every table except `workspace_memberships`.
 
 1. Rate-limit (`src/middleware/rateLimiter.ts`) — `standardRateLimit` on every route, `adminRateLimit` on `/admin/*`, and on the auth routes `loginRateLimit`, `refreshRateLimit` and `signupRateLimit` (5 per 15 minutes; login and refresh count only failures) plus `sessionRateLimit` (60 logins and refreshes per 15 minutes)
 2. `isAuthenticated` — validates JWT, sets `req.accountId`
-3. `validateRequest({ body?, params?, query? })` — Zod validates and overwrites `req.body`
-4. `isAuthorized` — checks route permissions for the user's roles
+3. `isAuthorized` — checks route permissions for the user's roles
+4. `validateRequest({ body?, params?, query? })` (`src/middleware/validateRequest.ts`) — after
+   `isAuthorized` on purpose: a caller who may not use a route must not learn from a 400 what it
+   takes. Zod validates and replaces `req.body`, `req.params` and `req.query` with the parsed value.
+   A failure is a 400 with a fixed message
 5. Handler in `src/handlers/<resource>/…`
 6. `errorHandler` catches `HttpError` and returns `apiResponse.error(...)` envelope
 
@@ -93,7 +96,8 @@ Request IDs come from `x-request-id` (or generated via `randomUUID()`) in `pinoH
 5. Register the route directly on `app` with `isAuthorized` and add a permissions entry. A public
    route also goes through `isAuthorized`, with `{ permissions: {}, authenticated: false }`.
    Startup fails for a route without `isAuthorized` (only `GET /health`, `GET /docs` and
-   `GET /openapi.json` may skip it) and for an `express.Router()` or sub-app mounted with `app.use`.
+   `GET /openapi.json` may skip it), for a route with `validateRequest` before `isAuthorized`, and
+   for an `express.Router()` or sub-app mounted with `app.use`.
 
 ### Secrets & environment
 

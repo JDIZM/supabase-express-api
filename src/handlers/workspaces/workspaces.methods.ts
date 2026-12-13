@@ -2,7 +2,6 @@ import { HttpErrors } from '@/helpers/Http.ts'
 import { logger } from '@/helpers/index.ts'
 import {
   accounts,
-  workspaceInsertSchema,
   workspaces,
   type WorkspaceInsertType,
   type WorkspaceSelectType,
@@ -16,11 +15,6 @@ export const createDbWorkspace = async (
   tx?: DbTransaction
 ): Promise<WorkspaceSelectType> => {
   const { name, accountId, description } = workspace
-
-  const validationResult = workspaceInsertSchema.safeParse({ name, accountId, description })
-  if (!validationResult.success) {
-    throw new Error(`Workspace validation failed: ${validationResult.error.message}`)
-  }
 
   const database = tx || db
   const [result] = await database
