@@ -168,17 +168,24 @@ it('given email confirmation is on and an admin already made an accounts row for
   expect(captureException).toHaveBeenCalledTimes(1)
 })
 
-it('given a phone number longer than the accounts column, when a user signs up, then the request is rejected before Supabase is called', async () => {
-  const { app } = await buildSignupApp()
-  const { supabase } = await import('@/services/supabase.ts')
-  vi.mocked(supabase.auth.signUp).mockClear()
+it('given a phone number longer than the accounts column, when a user signs up, then the fixed 400 and no Supabase user is created', async () => {
+  const { app, users } = await buildSignupApp()
 
   const res = await request(app)
     .post('/signup')
     .send({ ...signupBody, phone: '0'.repeat(257) })
 
-  expect(res.status).toBe(400)
-  expect(supabase.auth.signUp).not.toHaveBeenCalled()
+  expect([res.status, res.body.message, users.size]).toEqual([400, 'Invalid request body', 0])
+  expect(res.text).not.toMatch(/phone/)
+})
+
+it('given a body with no email, when a user signs up, then the fixed 400 without the field name and no Supabase user is created', async () => {
+  const { app, users } = await buildSignupApp()
+
+  const res = await request(app).post('/signup').send({ password: 'password123!', fullName: 'X' })
+
+  expect([res.status, res.body.message, users.size]).toEqual([400, 'Invalid request body', 0])
+  expect(res.text).not.toMatch(/email/)
 })
 
 // With a session, Supabase created a new user, so a unique violation is a stale accounts row.
