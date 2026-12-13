@@ -5,6 +5,7 @@ import {
   accounts,
   profileInsertSchema,
   profiles,
+  workspaceInsertSchema,
   workspaceInvitations,
   workspaceMemberships,
   workspaces,
@@ -12,9 +13,16 @@ import {
 import { db } from '@/services/db/drizzle.ts'
 import { and, eq } from 'drizzle-orm'
 import type { Request, Response } from 'express'
+import { z } from 'zod'
 import { createMembership } from '../memberships/memberships.methods.ts'
 import { createDbProfile } from '../profiles/profiles.methods.ts'
 import { assertActsAsOwner, createDbWorkspace, lockWorkspace } from './workspaces.methods.ts'
+
+// Request schemas, used by validateRequest in src/routes/index.ts.
+export const createWorkspaceBody = workspaceInsertSchema
+  .pick({ name: true, description: true })
+  .extend({ profileName: z.string().optional() })
+export const updateProfileBody = profileInsertSchema.pick({ name: true })
 
 /**
  * Creates a new workspace for the current account and
@@ -166,12 +174,6 @@ export const fetchWorkspacesByAccountId = asyncHandler(
       .where(eq(workspaceMemberships.accountId, accountId))
       .then((rows) => rows.map((row) => row.workspace))
 
-    if (result.length === 0) {
-      const response = apiResponse.error(HttpErrors.NotFound('Workspaces'))
-      res.status(response.code).send(response)
-      return
-    }
-
     const response = apiResponse.success(
       HttpStatusCode.OK,
       result,
@@ -207,19 +209,7 @@ export const updateWorkspaceProfile = asyncHandler(
       return
     }
 
-    // Validate the entire request body with Zod schema
-    const bodyValidation = profileInsertSchema.pick({ name: true }).safeParse({ name })
-    if (!bodyValidation.success) {
-      const response = apiResponse.error(
-        HttpErrors.ValidationFailed(
-          `Profile name validation failed: ${bodyValidation.error.message}`
-        )
-      )
-      res.status(response.code).send(response)
-      return
-    }
-
-    const validatedName = bodyValidation.data.name.trim()
+    const validatedName = name.trim()
 
     // Security check: Find the user's OWN profile in this workspace
     // This ensures users can only update their own profile, not others

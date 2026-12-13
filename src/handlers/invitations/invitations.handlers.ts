@@ -10,6 +10,10 @@ import { accounts, uuidSchema, workspaceInvitations, workspaceMemberships } from
 import { db } from '@/services/db/drizzle.ts'
 import { and, asc, eq, gt, lte, sql } from 'drizzle-orm'
 import type { Request, Response } from 'express'
+import { z } from 'zod'
+
+// Request schema, used by validateRequest in src/routes/index.ts.
+export const invitationParams = z.object({ id: uuidSchema, invitationId: uuidSchema })
 
 const INVITATION_LIFETIME_MS = 14 * 24 * 60 * 60 * 1000
 
@@ -36,16 +40,13 @@ export const createInvitation = asyncHandler(async (req: Request, res: Response)
   // req.workspaceId is the id isAuthorized resolved and checked.
   const { workspaceId, accountId } = req
 
-  const validation = InvitationCreateSchema.safeParse(req.body)
-  if (!validation.success) {
-    throw HttpErrors.ValidationFailed(`Invalid request data: ${validation.error.message}`)
-  }
+  const body = req.body as z.infer<typeof InvitationCreateSchema>
 
   if (!workspaceId || !accountId) {
     throw HttpErrors.MissingParameter('Workspace ID')
   }
 
-  const email = validation.data.email.toLowerCase()
+  const email = body.email.toLowerCase()
   const token = randomBytes(32).toString('base64url')
 
   // The answer never depends on whether the email has an account: this handler does not look.
@@ -88,7 +89,7 @@ export const createInvitation = asyncHandler(async (req: Request, res: Response)
       .values({
         workspaceId,
         email,
-        role: validation.data.role,
+        role: body.role,
         tokenHash: hashToken(token),
         createdBy: accountId,
         expiresAt: new Date(Date.now() + INVITATION_LIFETIME_MS),
@@ -155,10 +156,6 @@ export const cancelInvitation = asyncHandler(async (req: Request, res: Response)
     throw HttpErrors.MissingParameter('Workspace ID')
   }
 
-  if (!uuidSchema.safeParse(invitationId).success) {
-    throw HttpErrors.ValidationFailed('Invalid invitation ID')
-  }
-
   // The workspace id in the filter is what stops an admin of one workspace cancelling another's.
   const [cancelled] = await db
     .update(workspaceInvitations)
@@ -194,10 +191,7 @@ export const cancelInvitation = asyncHandler(async (req: Request, res: Response)
 export const acceptInvitation = asyncHandler(async (req: Request, res: Response): Promise<void> => {
   const { accountId, email } = req
 
-  const validation = InvitationAcceptSchema.safeParse(req.body)
-  if (!validation.success) {
-    throw HttpErrors.ValidationFailed(`Invalid request data: ${validation.error.message}`)
-  }
+  const { token } = req.body as z.infer<typeof InvitationAcceptSchema>
 
   if (!accountId) {
     throw HttpErrors.Unauthorized('Authentication required')
@@ -207,7 +201,7 @@ export const acceptInvitation = asyncHandler(async (req: Request, res: Response)
     const [found] = await tx
       .select({ uuid: workspaceInvitations.uuid, workspaceId: workspaceInvitations.workspaceId })
       .from(workspaceInvitations)
-      .where(eq(workspaceInvitations.tokenHash, hashToken(validation.data.token)))
+      .where(eq(workspaceInvitations.tokenHash, hashToken(token)))
 
     if (!found) {
       throw HttpErrors.NotFound('Invitation')

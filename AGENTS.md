@@ -66,8 +66,11 @@ UUID PKs, `created_at` timestamps on every table except `workspace_memberships`.
 
 1. Rate-limit (`src/middleware/rateLimiter.ts`) — `standardRateLimit` on every route, `adminRateLimit` on `/admin/*`, and on the auth routes `loginRateLimit`, `refreshRateLimit` and `signupRateLimit` (5 per 15 minutes; login and refresh count only failures) plus `sessionRateLimit` (60 logins and refreshes per 15 minutes)
 2. `isAuthenticated` — validates JWT, sets `req.accountId`
-3. `validateRequest({ body?, params?, query? })` — Zod validates and overwrites `req.body`
-4. `isAuthorized` — checks route permissions for the user's roles
+3. `isAuthorized` — checks route permissions for the user's roles
+4. `validateRequest({ body?, params?, query? })` (`src/middleware/validateRequest.ts`) — after
+   `isAuthorized` on purpose: a caller who may not use a route must not learn from a 400 what it
+   takes. Zod validates and replaces `req.body`, `req.params` and `req.query` with the parsed value.
+   A failure is a 400 with a fixed message
 5. Handler in `src/handlers/<resource>/…`
 6. `errorHandler` catches `HttpError` and returns `apiResponse.error(...)` envelope
 

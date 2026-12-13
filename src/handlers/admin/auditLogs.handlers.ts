@@ -1,4 +1,5 @@
-import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
+import { HttpStatusCode } from '@/helpers/Http.ts'
+import { pageQuery } from '@/helpers/pagination.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { asyncHandler } from '@/helpers/request.ts'
 import { accounts, auditLogs } from '@/schema.ts'
@@ -7,10 +8,8 @@ import { and, desc, eq, gte, lte, sql } from 'drizzle-orm'
 import type { Request, Response } from 'express'
 import { z } from 'zod'
 
-// Zod schema for audit logs query parameters
-const auditLogsQuerySchema = z.object({
-  page: z.coerce.number().int().positive().default(1),
-  limit: z.coerce.number().int().positive().max(100).default(50),
+// Request schemas, used by validateRequest in src/routes/admin.ts.
+export const auditLogsQuerySchema = pageQuery(50).extend({
   action: z.string().optional(),
   entityType: z.string().optional(),
   actorId: z.string().uuid().optional(),
@@ -19,25 +18,17 @@ const auditLogsQuerySchema = z.object({
   startDate: z.string().datetime().optional(),
   endDate: z.string().datetime().optional(),
 })
+export const auditLogStatsQuerySchema = z.object({
+  days: z.coerce.number().int().min(1).max(365).default(30),
+})
 
 /**
  * GET /admin/audit-logs
  * List audit logs with filtering and pagination (SuperAdmin only)
  */
 export const getAuditLogs = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  // Validate query parameters
-  const validationResult = auditLogsQuerySchema.safeParse(req.query)
-
-  if (!validationResult.success) {
-    const response = apiResponse.error(
-      HttpErrors.ValidationFailed(`Invalid query parameters: ${validationResult.error.message}`)
-    )
-    res.status(response.code).send(response)
-    return
-  }
-
   const { page, limit, action, entityType, actorId, entityId, workspaceId, startDate, endDate } =
-    validationResult.data
+    req.query as unknown as z.infer<typeof auditLogsQuerySchema>
   const offset = (page - 1) * limit
 
   // Build conditions for filtering
@@ -68,10 +59,10 @@ export const getAuditLogs = asyncHandler(async (req: Request, res: Response): Pr
   const countQuery =
     conditions.length > 0
       ? db
-          .select({ count: sql<number>`count(*)` })
+          .select({ count: sql<number>`count(*)::int` })
           .from(auditLogs)
           .where(and(...conditions))
-      : db.select({ count: sql<number>`count(*)` }).from(auditLogs)
+      : db.select({ count: sql<number>`count(*)::int` }).from(auditLogs)
 
   const [countResult] = await countQuery
   const count = countResult?.count || 0
@@ -146,7 +137,7 @@ export const getAuditLogs = asyncHandler(async (req: Request, res: Response): Pr
  * Get audit log statistics (SuperAdmin only)
  */
 export const getAuditLogStats = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const days = parseInt(req.query.days as string) || 30
+  const { days } = req.query as unknown as z.infer<typeof auditLogStatsQuerySchema>
   const startDate = new Date()
   startDate.setDate(startDate.getDate() - days)
 
@@ -154,7 +145,7 @@ export const getAuditLogStats = asyncHandler(async (req: Request, res: Response)
   const actionStats = await db
     .select({
       action: auditLogs.action,
-      count: sql<number>`count(*)`,
+      count: sql<number>`count(*)::int`,
     })
     .from(auditLogs)
     .where(gte(auditLogs.createdAt, startDate))
@@ -165,7 +156,7 @@ export const getAuditLogStats = asyncHandler(async (req: Request, res: Response)
   const entityTypeStats = await db
     .select({
       entityType: auditLogs.entityType,
-      count: sql<number>`count(*)`,
+      count: sql<number>`count(*)::int`,
     })
     .from(auditLogs)
     .where(gte(auditLogs.createdAt, startDate))
@@ -177,7 +168,7 @@ export const getAuditLogStats = asyncHandler(async (req: Request, res: Response)
     .select({
       actorId: auditLogs.actorId,
       actorEmail: auditLogs.actorEmail,
-      count: sql<number>`count(*)`,
+      count: sql<number>`count(*)::int`,
     })
     .from(auditLogs)
     .where(gte(auditLogs.createdAt, startDate))
@@ -189,7 +180,7 @@ export const getAuditLogStats = asyncHandler(async (req: Request, res: Response)
   const dailyActivity = await db
     .select({
       date: sql<string>`DATE(${auditLogs.createdAt})`,
-      count: sql<number>`count(*)`,
+      count: sql<number>`count(*)::int`,
     })
     .from(auditLogs)
     .where(gte(auditLogs.createdAt, startDate))

@@ -116,7 +116,8 @@ export const isAuthorized = markAsAuthorizationGuard(
           'Unauthorized user'
         )
 
-        res.status(401).send('Unauthorized')
+        const response = apiResponse.error(HttpErrors.Unauthorized())
+        res.status(response.code).json(response)
         return
       }
 

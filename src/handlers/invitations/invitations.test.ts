@@ -475,13 +475,13 @@ describe('accept an invitation', () => {
     expect(res.status).toBe(404)
   })
 
-  it('given no bearer token, when accepting, then 403 and no membership', async () => {
+  it('given no bearer token, when accepting, then 401 and no membership', async () => {
     const ws = await workspace()
     const { token } = await invite(ws, newEmail())
 
     const res = await request(ctx.app).post('/invitations/accept').send({ token })
 
-    expect(res.status).toBe(403)
+    expect(res.status).toBe(401)
     expect(await membershipsOf(ws.id)).toHaveLength(1)
   })
 })

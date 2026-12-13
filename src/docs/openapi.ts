@@ -337,7 +337,8 @@ registry.registerPath({
   method: 'get',
   path: '/workspaces',
   summary: 'List user workspaces',
-  description: 'Get all workspaces that the current user is a member of',
+  description:
+    'Get all workspaces that the current user is a member of. A user with none gets 200 and an empty list.',
   security: [{ bearerAuth: [] }],
   tags: ['Workspaces'],
   responses: {
@@ -1111,7 +1112,8 @@ export function generateOpenAPIDocument(): ReturnType<OpenApiGeneratorV3['genera
 
 This API authorizes workspace operations against the workspace id in the URL path:
 
-- **JWT Bearer Token**: Include in Authorization header for authentication
+- **JWT Bearer Token**: Include in Authorization header for authentication. A missing or invalid
+  token gets a JSON 401.
 - **x-workspace-id Header**: Optional for workspace-scoped endpoints. The path id is
   authoritative; if this header is present, it must match the path id exactly or the request
   is rejected with 400. Provided for endpoints without a workspace id in the URL (eg. future

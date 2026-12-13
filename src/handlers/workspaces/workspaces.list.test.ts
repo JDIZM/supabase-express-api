@@ -25,6 +25,13 @@ const idsIn = (res: request.Response): string[] =>
   (res.body.data as { uuid: string }[] | undefined)?.map((w) => w.uuid) ?? []
 
 describe('GET /workspaces', () => {
+  it('given an account with no workspaces, when it lists workspaces, then 200 and an empty list', async () => {
+    const res = await listFor(await createAccount(ctx.db))
+
+    expect(res.status).toBe(200)
+    expect(res.body.data).toEqual([])
+  })
+
   it('given a person who joined by invitation, when they list workspaces, then it is in the list', async () => {
     const workspaceId = await createWorkspace(ctx.db, await createAccount(ctx.db))
     const member = await createAccount(ctx.db)

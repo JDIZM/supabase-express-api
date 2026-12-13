@@ -50,7 +50,8 @@ export const isAuthenticated = async (
       routeKey,
       routeMethod,
     })
-    res.status(403).send('A token is required for authentication')
+    const response = apiResponse.error(HttpErrors.Unauthorized('A token is required'))
+    res.status(response.code).send(response)
     return
   }
 

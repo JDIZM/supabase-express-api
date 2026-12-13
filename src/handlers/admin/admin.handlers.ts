@@ -1,24 +1,68 @@
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
+import { pageQuery } from '@/helpers/pagination.ts'
 import { asyncHandler, getSingleParam } from '@/helpers/request.ts'
-import { accounts, workspaceMemberships, workspaces } from '@/schema.ts'
+import { accounts, uuidSchema, workspaceMemberships, workspaces } from '@/schema.ts'
 import { AUDIT_ACTIONS, ENTITY_TYPES, auditHelpers, createAuditLog } from '@/services/auditLog.ts'
 import { db } from '@/services/db/drizzle.ts'
-import { and, eq, sql } from 'drizzle-orm'
+import type { DbTransaction } from '@/types/database.ts'
+import { and, eq, or, sql } from 'drizzle-orm'
 import type { Request, Response } from 'express'
+import { z } from 'zod'
 // Removed workspace control imports - SuperAdmins monitor only
+
+// Request schemas, used by validateRequest in src/routes/admin.ts.
+export const accountsQuery = pageQuery(20)
+export const workspacesQuery = pageQuery(20)
+export const membershipsQuery = pageQuery(20).extend({
+  workspaceId: uuidSchema.optional(),
+  accountId: uuidSchema.optional(),
+})
+export const createAccountBody = z.object({
+  email: z.email(),
+  fullName: z.string().min(1),
+  phone: z.string().max(256).optional(),
+  isSuperAdmin: z.boolean().optional(),
+})
+export const accountParams = z.object({ id: uuidSchema })
+export const accountRoleBody = z.object({ isSuperAdmin: z.boolean() })
+export const accountStatusBody = z.object({ status: z.enum(accounts.status.enumValues) })
+
+/**
+ * Refuse a change that would leave no active super admin. Call it inside the transaction, before
+ * the update, when the change makes the target stop being an active super admin.
+ * The target and every active super admin row are locked in one order (by uuid), so two changes at
+ * once run one at a time, cannot both see the other super admin still standing, and cannot deadlock.
+ */
+async function assertNotLastSuperAdmin(tx: DbTransaction, targetAccountId: string): Promise<void> {
+  const locked = await tx
+    .select({ uuid: accounts.uuid, isSuperAdmin: accounts.isSuperAdmin, status: accounts.status })
+    .from(accounts)
+    .where(
+      or(
+        and(eq(accounts.isSuperAdmin, true), eq(accounts.status, 'active')),
+        eq(accounts.uuid, targetAccountId)
+      )
+    )
+    .orderBy(accounts.uuid)
+    .for('update')
+
+  const active = locked.filter((row) => row.isSuperAdmin && row.status === 'active')
+
+  if (active.length === 1 && active[0]?.uuid === targetAccountId) {
+    throw HttpErrors.BadRequest('Cannot remove the last active super admin')
+  }
+}
 
 /**
  * GET /admin/accounts
  * List all accounts with pagination (SuperAdmin only)
  */
 export const listAllAccounts = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const page = parseInt(req.query.page as string) || 1
-  const limit = parseInt(req.query.limit as string) || 20
+  const { page, limit } = req.query as unknown as z.infer<typeof accountsQuery>
   const offset = (page - 1) * limit
 
-  // Get paginated accounts with total count in single query
-  const accountsWithCount = await db
+  const accountsList = await db
     .select({
       uuid: accounts.uuid,
       fullName: accounts.fullName,
@@ -27,16 +71,16 @@ export const listAllAccounts = asyncHandler(async (req: Request, res: Response):
       isSuperAdmin: accounts.isSuperAdmin,
       status: accounts.status,
       createdAt: accounts.createdAt,
-      totalCount: sql<number>`count(*) over()`,
     })
     .from(accounts)
     .orderBy(accounts.createdAt)
     .limit(limit)
     .offset(offset)
 
-  const count = accountsWithCount[0]?.totalCount || 0
-  // Clean data by removing totalCount from individual records
-  const accountsList = accountsWithCount.map(({ totalCount: _, ...account }) => account)
+  // Counted apart from the page, so a page past the end still reports the real total.
+  const [{ count } = { count: 0 }] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(accounts)
 
   const response = apiResponse.success(
     HttpStatusCode.OK,
@@ -143,27 +187,13 @@ export const updateAccountRole = asyncHandler(
     const targetAccountId = getSingleParam(req.params.id)
     const { accountId } = req
 
-    if (!targetAccountId) {
-      const response = apiResponse.error(HttpErrors.MissingParameter('Account ID'))
-      res.status(response.code).send(response)
-      return
-    }
-
     if (!accountId) {
       const response = apiResponse.error(HttpErrors.Unauthorized())
       res.status(response.code).send(response)
       return
     }
 
-    const { isSuperAdmin } = req.body
-
-    if (typeof isSuperAdmin !== 'boolean') {
-      const response = apiResponse.error(
-        HttpErrors.ValidationFailed('isSuperAdmin must be a boolean value')
-      )
-      res.status(response.code).send(response)
-      return
-    }
+    const { isSuperAdmin } = req.body as z.infer<typeof accountRoleBody>
 
     // Get current account to track the change (outside transaction)
     const [currentAccount] = await db
@@ -180,6 +210,8 @@ export const updateAccountRole = asyncHandler(
 
     // Update account and audit log in transaction
     const updatedAccount = await db.transaction(async (tx) => {
+      if (!isSuperAdmin) await assertNotLastSuperAdmin(tx, targetAccountId)
+
       const [account] = await tx
         .update(accounts)
         .set({ isSuperAdmin })
@@ -228,28 +260,13 @@ export const updateAccountStatus = asyncHandler(
     const targetAccountId = getSingleParam(req.params.id)
     const { accountId } = req
 
-    if (!targetAccountId) {
-      const response = apiResponse.error(HttpErrors.MissingParameter('Account ID'))
-      res.status(response.code).send(response)
-      return
-    }
-
     if (!accountId) {
       const response = apiResponse.error(HttpErrors.Unauthorized())
       res.status(response.code).send(response)
       return
     }
 
-    const { status } = req.body
-    const validStatuses = ['active', 'inactive', 'suspended']
-
-    if (!status || !validStatuses.includes(status)) {
-      const response = apiResponse.error(
-        HttpErrors.ValidationFailed(`Status must be one of: ${validStatuses.join(', ')}`)
-      )
-      res.status(response.code).send(response)
-      return
-    }
+    const { status } = req.body as z.infer<typeof accountStatusBody>
 
     // Get current account to track the change (outside transaction)
     const [currentAccount] = await db
@@ -266,6 +283,8 @@ export const updateAccountStatus = asyncHandler(
 
     // Update account status and audit log in transaction
     const updatedAccount = await db.transaction(async (tx) => {
+      if (status !== 'active') await assertNotLastSuperAdmin(tx, targetAccountId)
+
       const [account] = await tx
         .update(accounts)
         .set({ status })
@@ -311,12 +330,11 @@ export const updateAccountStatus = asyncHandler(
  */
 export const listAllWorkspaces = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const page = parseInt(req.query.page as string) || 1
-    const limit = parseInt(req.query.limit as string) || 20
+    const { page, limit } = req.query as unknown as z.infer<typeof workspacesQuery>
     const offset = (page - 1) * limit
 
-    // Get paginated workspaces with owner info, member counts, and total count in single query
-    const workspacesWithCount = await db
+    // Get paginated workspaces with owner info and member counts
+    const workspacesList = await db
       .select({
         workspace: {
           uuid: workspaces.uuid,
@@ -331,11 +349,10 @@ export const listAllWorkspaces = asyncHandler(
           email: accounts.email,
         },
         memberCount: sql<number>`(
-        SELECT COUNT(*)
+        SELECT COUNT(*)::int
         FROM workspace_memberships
         WHERE workspace_memberships.workspace_id = ${workspaces.uuid}
       )`,
-        totalCount: sql<number>`count(*) over()`,
       })
       .from(workspaces)
       .innerJoin(accounts, eq(workspaces.accountId, accounts.uuid))
@@ -343,9 +360,11 @@ export const listAllWorkspaces = asyncHandler(
       .limit(limit)
       .offset(offset)
 
-    const count = workspacesWithCount[0]?.totalCount || 0
-    // Clean data by removing totalCount from individual records
-    const workspacesList = workspacesWithCount.map(({ totalCount: _, ...workspace }) => workspace)
+    // Counted apart from the page, so a page past the end still reports the real total.
+    const [{ count } = { count: 0 }] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(workspaces)
+      .innerJoin(accounts, eq(workspaces.accountId, accounts.uuid))
 
     const response = apiResponse.success(
       HttpStatusCode.OK,
@@ -373,23 +392,18 @@ export const listAllWorkspaces = asyncHandler(
  */
 export const listAllMemberships = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const page = parseInt(req.query.page as string) || 1
-    const limit = parseInt(req.query.limit as string) || 20
+    const { page, limit, workspaceId, accountId } = req.query as unknown as z.infer<
+      typeof membershipsQuery
+    >
     const offset = (page - 1) * limit
-    const workspaceId = req.query.workspaceId as string
-    const accountId = req.query.accountId as string
 
-    // Build conditions for filtering
-    const conditions = []
-    if (workspaceId) {
-      conditions.push(eq(workspaceMemberships.workspaceId, workspaceId))
-    }
-    if (accountId) {
-      conditions.push(eq(workspaceMemberships.accountId, accountId))
-    }
+    const where = and(
+      workspaceId ? eq(workspaceMemberships.workspaceId, workspaceId) : undefined,
+      accountId ? eq(workspaceMemberships.accountId, accountId) : undefined
+    )
 
-    // Build base query
-    const baseQuery = db
+    // The same joins as the count below, so the total matches the rows a page can show.
+    const membershipsList = await db
       .select({
         membership: {
           uuid: workspaceMemberships.uuid,
@@ -410,26 +424,17 @@ export const listAllMemberships = asyncHandler(
       .from(workspaceMemberships)
       .innerJoin(workspaces, eq(workspaceMemberships.workspaceId, workspaces.uuid))
       .innerJoin(accounts, eq(workspaceMemberships.accountId, accounts.uuid))
+      .where(where)
+      .orderBy(workspaceMemberships.uuid)
+      .limit(limit)
+      .offset(offset)
 
-    // Apply filters if any exist
-    const query =
-      conditions.length > 0
-        ? baseQuery.where(conditions.length === 1 ? conditions[0] : and(...conditions))
-        : baseQuery
-
-    const membershipsList = await query.limit(limit).offset(offset)
-
-    // Get total count for pagination (using same filter conditions)
-    const countQuery =
-      conditions.length > 0
-        ? db
-            .select({ count: sql<number>`count(*)` })
-            .from(workspaceMemberships)
-            .where(conditions.length === 1 ? conditions[0] : and(...conditions))
-        : db.select({ count: sql<number>`count(*)` }).from(workspaceMemberships)
-
-    const [countResult] = await countQuery
-    const count = countResult?.count || 0
+    const [{ count } = { count: 0 }] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(workspaceMemberships)
+      .innerJoin(workspaces, eq(workspaceMemberships.workspaceId, workspaces.uuid))
+      .innerJoin(accounts, eq(workspaceMemberships.accountId, accounts.uuid))
+      .where(where)
 
     const response = apiResponse.success(
       HttpStatusCode.OK,

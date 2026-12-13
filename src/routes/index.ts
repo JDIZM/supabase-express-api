@@ -2,6 +2,12 @@ import type { Application } from 'express'
 import { isAuthenticated } from '@/middleware/isAuthenticated.ts'
 import { isAuthorized } from '@/middleware/isAuthorized.ts'
 import { checkAccountStatus } from '@/middleware/checkAccountStatus.ts'
+import { validateRequest } from '@/middleware/validateRequest.ts'
+import {
+  InvitationAcceptSchema,
+  InvitationCreateSchema,
+  MemberRoleUpdateSchema,
+} from '@/docs/openapi-schemas.ts'
 import { permissions } from '@/helpers/index.ts'
 import { refreshSession, signInWithPassword, signUp } from '@/handlers/auth/auth.handlers.ts'
 import {
@@ -12,6 +18,8 @@ import {
 } from '@/middleware/rateLimiter.ts'
 import {
   createWorkspace,
+  createWorkspaceBody,
+  updateProfileBody,
   fetchWorkspace,
   fetchWorkspacesByAccountId,
   updateWorkspaceProfile,
@@ -19,6 +27,7 @@ import {
 } from '@/handlers/workspaces/workspaces.handlers.ts'
 import {
   getWorkspaceMembers,
+  memberParams,
   updateMemberRole,
   removeMember,
 } from '@/handlers/memberships/memberships.handlers.ts'
@@ -26,6 +35,7 @@ import {
   acceptInvitation,
   cancelInvitation,
   createInvitation,
+  invitationParams,
   listInvitations,
 } from '@/handlers/invitations/invitations.handlers.ts'
 import { getCurrentUser } from '@/handlers/me/me.handlers.ts'
@@ -70,6 +80,7 @@ export function routes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
+    validateRequest({ body: createWorkspaceBody }),
     createWorkspace
   )
 
@@ -85,6 +96,7 @@ export function routes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
+    validateRequest({ body: updateProfileBody }),
     updateWorkspaceProfile
   )
   app.delete(
@@ -108,6 +120,7 @@ export function routes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
+    validateRequest({ body: InvitationCreateSchema }),
     createInvitation
   )
   app.put(
@@ -115,6 +128,7 @@ export function routes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
+    validateRequest({ params: memberParams, body: MemberRoleUpdateSchema }),
     updateMemberRole
   )
   app.delete(
@@ -122,6 +136,7 @@ export function routes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
+    validateRequest({ params: memberParams }),
     removeMember
   )
 
@@ -138,6 +153,7 @@ export function routes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
+    validateRequest({ params: invitationParams }),
     cancelInvitation
   )
   app.post(
@@ -145,6 +161,7 @@ export function routes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
+    validateRequest({ body: InvitationAcceptSchema }),
     acceptInvitation
   )
 }
