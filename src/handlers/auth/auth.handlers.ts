@@ -1,6 +1,7 @@
 import {
   AuthTokenDataSchema,
   LoginRequestSchema,
+  RefreshRequestSchema,
   SignupRequestSchema,
 } from '@/docs/openapi-schemas.ts'
 import { createDbAccount } from '@/handlers/accounts/accounts.methods.ts'
@@ -8,7 +9,7 @@ import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { logger } from '@/helpers/logger.ts'
 import { asyncHandler } from '@/helpers/request.ts'
-import { getSupabaseAdmin, supabase } from '@/services/supabase.ts'
+import { createAuthClient, getSupabaseAdmin } from '@/services/supabase.ts'
 import type { Session, User } from '@supabase/supabase-js'
 import type { NextFunction, Request, Response } from 'express'
 import type { z } from 'zod'
@@ -17,7 +18,7 @@ export const signUpWithSupabase = async (
   email: string,
   password: string
 ): Promise<{ user: User; session: Session | null } | Error> => {
-  const { data, error } = await supabase.auth.signUp({
+  const { data, error } = await createAuthClient().auth.signUp({
     email,
     password,
   })
@@ -131,7 +132,7 @@ export const signInWithPassword = asyncHandler(
 
       const { email, password } = validation.data
 
-      const { data, error } = await supabase.auth.signInWithPassword({
+      const { data, error } = await createAuthClient().auth.signInWithPassword({
         email,
         password,
       })
@@ -163,3 +164,40 @@ export const signInWithPassword = asyncHandler(
     }
   }
 )
+
+// Account status is not checked here, as at login: every route that needs sign-in checks it, so a
+// suspended account's new token is refused there.
+export const refreshSession = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+  const validation = RefreshRequestSchema.safeParse(req.body)
+  if (!validation.success) {
+    const response = apiResponse.error(
+      HttpErrors.ValidationFailed(`Invalid request data: ${validation.error.message}`)
+    )
+    res.status(response.code).send(response)
+    return
+  }
+
+  const { data, error } = await createAuthClient().auth.refreshSession({
+    refresh_token: validation.data.refreshToken,
+  })
+
+  if (error || !data.session || !data.user) {
+    // The Supabase error names the cause; the client gets one generic reply.
+    logger.warn({ error }, 'Unable to refresh session')
+    const response = apiResponse.error(HttpErrors.Unauthorized('Unable to refresh session'))
+    res.status(response.code).send(response)
+    return
+  }
+
+  const response = apiResponse.success<z.infer<typeof AuthTokenDataSchema>>(
+    HttpStatusCode.OK,
+    {
+      accessToken: data.session.access_token,
+      refreshToken: data.session.refresh_token,
+      expiresIn: data.session.expires_in,
+      user: { id: data.user.id, email: data.user.email },
+    },
+    'Session refreshed'
+  )
+  res.status(response.code).send(response)
+})

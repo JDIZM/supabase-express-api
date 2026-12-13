@@ -29,6 +29,7 @@ This template provides a robust foundation for building scalable APIs with:
 #### Authentication
 
 - `POST /login` - User authentication
+- `POST /refresh` - Swap a refresh token for new tokens
 - `POST /signup` - User registration
 
 #### User Profile
@@ -587,6 +588,20 @@ see: https://github.com/privatenumber/pkgroll#aliases
 ## Authentication & Authorization
 
 This project uses JWT bearer token for authentication. The claims, id and sub must be set on the token and the token can be verified and decoded using the configured auth provider.
+
+### Sessions
+
+`POST /login` returns an access token, a refresh token and `expiresIn` (seconds). Send the access
+token as `Authorization: Bearer <token>`. Before it expires, send the refresh token to
+`POST /refresh` as `{ "refreshToken": "..." }`. The reply has the same shape as login. Supabase
+rotates refresh tokens, so keep the new one. Any refresh failure is a 401 with no detail: sign in
+again.
+
+Refresh does not check the account status. Every route that needs sign-in does, so a suspended
+account's new token is refused there.
+
+Login, signup and refresh each have their own limit of 5 requests per 15 minutes per address.
+Login and refresh count only failed requests.
 
 ## Permissions
 

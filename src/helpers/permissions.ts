@@ -2,6 +2,7 @@ import { logger } from './logger.ts'
 
 export const API_ROUTES = {
   login: '/login',
+  refresh: '/refresh',
   signUp: '/signup',
   me: '/me',
   // profiles: "/profiles", // Removed - access through workspace context
@@ -64,6 +65,7 @@ export type PermissionsMap = Map<Route, ResourceWithMeta>
 export const permissions: PermissionsMap = new Map()
 
 permissions.set(API_ROUTES.login, { permissions: {}, authenticated: false })
+permissions.set(API_ROUTES.refresh, { permissions: {}, authenticated: false })
 permissions.set(API_ROUTES.signUp, { permissions: {}, authenticated: false })
 
 permissions.set(API_ROUTES.me, {

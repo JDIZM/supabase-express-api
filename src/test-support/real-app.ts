@@ -19,6 +19,15 @@ import {
 // "<account id>:<email>" also carries an email claim, as a real Supabase token does.
 // ---------------------------------------------------------------------------
 
+// A session as Supabase returns it: the access token is the account id, as above.
+const session = (accountId: string) => ({
+  data: {
+    user: { id: accountId, email: `${accountId}@example.com` },
+    session: { access_token: accountId, refresh_token: `refresh:${accountId}`, expires_in: 3600 },
+  },
+  error: null,
+})
+
 vi.mock('@/services/supabase.ts', () => ({
   supabase: {
     auth: {
@@ -27,17 +36,34 @@ vi.mock('@/services/supabase.ts', () => ({
         data: { claims: { sub: token.split(':')[0], email: token.split(':')[1] } },
         error: token === REJECTED_TOKEN ? new Error('invalid JWT') : null,
       }),
-      // /login and /signup reach these. Failing keeps the tests off the network.
-      signInWithPassword: async () => ({ data: {}, error: new Error('stubbed') }),
-      signUp: async () => ({ data: {}, error: new Error('stubbed') }),
     },
   },
+  // /login, /refresh and /signup reach these. Nothing reaches the network.
+  createAuthClient: () => ({
+    auth: {
+      // CORRECT_PASSWORD signs in; the email's local part is the account id.
+      signInWithPassword: async ({ email, password }: { email: string; password: string }) =>
+        password === CORRECT_PASSWORD
+          ? session(email.split('@')[0]!)
+          : { data: { user: null, session: null }, error: new Error('Invalid login credentials') },
+      // A token "refresh:<account id>" refreshes; any other carries Supabase's error text.
+      refreshSession: async ({ refresh_token }: { refresh_token: string }) =>
+        refresh_token.startsWith('refresh:')
+          ? session(refresh_token.slice('refresh:'.length))
+          : {
+              data: { user: null, session: null },
+              error: new Error('Invalid Refresh Token: Refresh Token Not Found'),
+            },
+      signUp: async () => ({ data: {}, error: new Error('stubbed') }),
+    },
+  }),
   getSupabaseAdmin: () => {
     throw new Error('getSupabaseAdmin is not available in tests')
   },
 }))
 
 export const REJECTED_TOKEN = 'rejected-token'
+export const CORRECT_PASSWORD = 'correct-password'
 
 type App = (typeof import('@/app.ts'))['app']
 type Db = (typeof import('@/services/db/drizzle.ts'))['db']

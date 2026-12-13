@@ -24,6 +24,7 @@ import {
   ErrorResponseSchema,
   // Request schemas
   LoginRequestSchema,
+  RefreshRequestSchema,
   InvitationAcceptSchema,
   InvitationCreateSchema,
   InvitationSchema,
@@ -90,6 +91,7 @@ registry.register('UuidParamsWithMember', UuidParamsWithMemberSchema)
 
 // Register request schemas
 registry.register('LoginRequest', LoginRequestSchema)
+registry.register('RefreshRequest', RefreshRequestSchema)
 registry.register('SignupRequest', SignupRequestSchema)
 registry.register('MemberRoleUpdate', MemberRoleUpdateSchema)
 registry.register('AdminRoleUpdate', AdminRoleUpdateSchema)
@@ -174,6 +176,53 @@ registry.registerPath({
     },
     401: {
       description: 'Invalid credentials',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
+  },
+})
+
+registry.registerPath({
+  method: 'post',
+  path: '/refresh',
+  summary: 'Refresh a session',
+  description:
+    'Swap a refresh token for a new access token and refresh token. The reply has the same shape ' +
+    'as login. Supabase rotates refresh tokens, so keep the new one.',
+  tags: ['Authentication'],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: RefreshRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Session refreshed',
+      content: {
+        'application/json': {
+          schema: SuccessResponseSchema.extend({
+            data: AuthTokenDataSchema,
+          }),
+        },
+      },
+    },
+    400: {
+      description: 'Invalid request data',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'The refresh token was not accepted',
       content: {
         'application/json': {
           schema: ErrorResponseSchema,

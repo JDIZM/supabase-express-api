@@ -49,9 +49,23 @@ export const adminRateLimit = createRateLimiter({
   skipSuccessfulRequests: true,
 })
 
-// Very strict rate limit for authentication operations
-export const authRateLimit = createRateLimiter({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5, // 5 requests per 15 minutes for auth operations
+// Very strict rate limits for authentication, one counter per route. Login and refresh count only
+// failed requests: people behind one office address sign in and refresh all day.
+const authWindow = { windowMs: 15 * 60 * 1000, max: 5 } // 5 requests per 15 minutes
+
+export const loginRateLimit = createRateLimiter({
+  ...authWindow,
+  message: 'Too many failed sign-in attempts, please try again later.',
+  skipSuccessfulRequests: true,
+})
+
+export const refreshRateLimit = createRateLimiter({
+  ...authWindow,
+  message: 'Too many failed refresh attempts, please try again later.',
+  skipSuccessfulRequests: true,
+})
+
+export const signupRateLimit = createRateLimiter({
+  ...authWindow,
   message: 'Too many authentication attempts, please try again later.',
 })
