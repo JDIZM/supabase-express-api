@@ -1,5 +1,4 @@
 import { checkMembership } from '@/handlers/memberships/memberships.methods.ts'
-import { getProfileById } from '@/handlers/profiles/profiles.methods.ts'
 import { HttpError, HttpErrors } from '@/helpers/Http.ts'
 import type { Route } from '@/helpers/index.ts'
 import { logger, permissions } from '@/helpers/index.ts'
@@ -15,11 +14,6 @@ import { accounts, uuidSchema } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { eq } from 'drizzle-orm'
 import type { NextFunction, Request, Response } from 'express'
-
-const ResourceType = {
-  ACCOUNT: 'account',
-  PROFILE: 'profile',
-} as const
 
 // Matches /workspaces/:id, /workspaces/:id/members, /workspaces/:id/members/:memberId, etc.
 // Used to robustly derive the workspace id carried in the URL for a workspace-scoped route,
@@ -53,39 +47,6 @@ function resolveWorkspaceId(
   }
 
   return { ok: true, workspaceId: pathWorkspaceId || headerWorkspaceId }
-}
-
-export function determineResourceType(
-  route: Route
-): '' | (typeof ResourceType)[keyof typeof ResourceType] {
-  const keys = Object.values(ResourceType)
-  const resourceType = keys.find((key) => route.includes(key))
-  return resourceType ?? ''
-}
-
-/**
- * Check if the user is the owner of a resource.
- */
-const isOwner = async (id: string, resourceId: string, resourceType: string): Promise<boolean> => {
-  switch (resourceType) {
-    case ResourceType.ACCOUNT:
-      return id === resourceId
-    // Needs to verify the accountId associated with the profile.
-    case ResourceType.PROFILE: {
-      const [profile] = await getProfileById(resourceId)
-
-      if (profile) {
-        logger.debug({ msg: 'isOwner: profile', id, resourceId, accountId: profile.accountId })
-
-        return profile.accountId === id
-      }
-
-      return false
-    }
-
-    default:
-      return false
-  }
 }
 
 // Marked with markAsAuthorizationGuard so the startup guard (assertAllRoutesHavePermissions) can
@@ -130,7 +91,7 @@ export const isAuthorized = markAsAuthorizationGuard(
       const resourcePermission = resourcePermissions && resourcePermissions.permissions[routeMethod]
       // Fail closed: a route with no permissions entry defaults to requiring authentication.
       const requiresAuth = resourcePermissions ? resourcePermissions.authenticated : true
-      // A route is genuinely public only if it has an explicit entry saying so (root, login, signup).
+      // A route is genuinely public only if it has an explicit entry saying so (login, signup).
       const isPublicRoute = isExplicitlyPublicRoute(resourcePermissions)
 
       logger.debug(
@@ -211,28 +172,6 @@ export const isAuthorized = markAsAuthorizationGuard(
       // required" (eg. POST /workspaces, GET /me) — distinct from an absent (undefined) entry.
       if (resourcePermission === '') {
         return next()
-      }
-
-      // An owner has access to all resources they own regardless of the workspace.
-      if (resourcePermission.includes(ROLES.Owner) && accountId) {
-        // Check if the user is the owner of the resource
-        const resourceId = getSingleParam(req.params?.id) || ''
-        const resourceType = determineResourceType(routeKey)
-
-        // Some resources require a db call to check if the user is the owner.
-        const isUserOwner = await isOwner(accountId, resourceId, resourceType)
-
-        logger.debug({ routeKey, accountId, workspaceId, isUserOwner }, 'isAuthorized: Owner')
-
-        if (isUserOwner) {
-          return next()
-        }
-
-        logger.warn(
-          { accountId, resourceId, routeKey, workspaceId },
-          'isAuthorized: Not the owner of the resource'
-        )
-        throw HttpErrors.Forbidden()
       }
 
       // A malformed id would fail inside the membership query, and the error text would reach the

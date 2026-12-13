@@ -1,4 +1,5 @@
 import { config } from '@/config.ts'
+import pkg from '../../package.json' with { type: 'json' }
 import { OpenAPIRegistry, OpenApiGeneratorV3 } from '@asteasolutions/zod-to-openapi'
 import { z } from 'zod'
 import {
@@ -1037,7 +1038,7 @@ export function generateOpenAPIDocument(): ReturnType<OpenApiGeneratorV3['genera
   return generator.generateDocument({
     openapi: '3.0.0',
     info: {
-      version: '1.0.0',
+      version: pkg.version,
       title: 'Supabase Express API',
       description: `A multi-tenant workspace API with role-based access control.
       

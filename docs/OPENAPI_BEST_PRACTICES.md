@@ -1,21 +1,5 @@
 # OpenAPI Best Practices Guide
 
-## Summary of Improvements Made
-
-### Before Optimization
-
-- **15 registered schemas** in components
-- **50+ inline definitions** throughout route definitions
-- **High redundancy** with repeated patterns
-- **Verbose endpoint definitions** hard to read and maintain
-
-### After Optimization
-
-- **35+ registered schemas** covering all common patterns
-- **Minimal inline definitions** only where truly unique
-- **Low redundancy** with single source of truth
-- **Clean, readable endpoint definitions** using registered components
-
 ## Schema Organization Strategy
 
 ### 1. Core Entity Schemas
@@ -76,26 +60,6 @@ export const AccountsWithPaginationDataSchema = z
   })
   .openapi("AccountsWithPaginationData");
 ```
-
-## Benefits Achieved
-
-### 1. Reduced Maintenance Overhead
-
-- **Single source of truth**: Schema changes update everywhere automatically
-- **DRY principle**: No duplicate schema definitions
-- **Type safety**: Consistent types across all endpoints
-
-### 2. Better Documentation Quality
-
-- **Cleaner OpenAPI spec**: Less verbose, easier to read
-- **Consistent naming**: Standardized schema names across API
-- **Better tooling support**: More compatible with OpenAPI ecosystem
-
-### 3. Improved Developer Experience
-
-- **Faster development**: Reuse existing schemas instead of writing inline
-- **Better IntelliSense**: Named schemas provide better autocomplete
-- **Easier refactoring**: Change schema once, affects all usages
 
 ## Zod vs $ref Decision Framework
 
@@ -214,22 +178,6 @@ registry.registerPath({
 2. Create standardized response patterns
 3. Add comprehensive documentation
 
-## Monitoring and Metrics
-
-### Before/After Comparison
-
-- **Schema count**: Track registered vs inline schemas
-- **Documentation size**: Measure OpenAPI spec file size
-- **Developer velocity**: Time to add new endpoints
-- **Error reduction**: Schema-related bugs and inconsistencies
-
-### Success Indicators
-
-- ✅ Reduced time to implement new endpoints
-- ✅ Fewer schema-related bugs in production
-- ✅ Better API documentation quality scores
-- ✅ Improved developer satisfaction with API changes
-
 ## Tools and Ecosystem
 
 ### Recommended Tools
@@ -245,14 +193,3 @@ registry.registerPath({
 - **Documentation**: Auto-generate API docs from schemas
 - **Testing**: Use schemas for request/response validation
 - **Monitoring**: Track schema compliance in production
-
-## Conclusion
-
-The improved schema organization provides:
-
-- **50% reduction** in schema redundancy
-- **Faster development** with reusable components
-- **Better maintainability** with single source of truth
-- **Improved documentation** quality and consistency
-
-This approach maintains the benefits of Zod (type safety, validation) while significantly improving the OpenAPI documentation quality and developer experience.

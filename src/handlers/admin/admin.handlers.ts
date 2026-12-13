@@ -70,59 +70,53 @@ export const createAccountForUser = asyncHandler(
       return
     }
 
-    // Check if account already exists
-    const [existingAccount] = await db
-      .select()
-      .from(accounts)
-      .where(eq(accounts.email, email))
-      .limit(1)
-
-    if (existingAccount) {
-      const response = apiResponse.error(
-        HttpErrors.BadRequest('Unable to create account with provided information')
-      )
-      res.status(response.code).send(response)
-      return
-    }
-
     // Create account and audit log in transaction
-    const newAccount = await db.transaction(async (tx) => {
-      const [account] = await tx
-        .insert(accounts)
-        .values({
-          email,
-          fullName,
-          phone,
-          isSuperAdmin: isSuperAdmin || false,
-        })
-        .returning()
+    const newAccount = await db
+      .transaction(async (tx) => {
+        const [account] = await tx
+          .insert(accounts)
+          .values({
+            email,
+            fullName,
+            phone,
+            isSuperAdmin: isSuperAdmin || false,
+          })
+          .returning()
 
-      if (!account) {
-        throw new Error('Failed to create account')
-      }
+        if (!account) {
+          throw new Error('Failed to create account')
+        }
 
-      // Audit log the account creation
-      await createAuditLog(
-        {
-          action: AUDIT_ACTIONS.ACCOUNT_CREATED,
-          entityType: ENTITY_TYPES.ACCOUNT,
-          entityId: account.uuid,
-          actorId: accountId,
-          targetId: account.uuid,
-          details: {
-            email: account.email,
-            fullName: account.fullName,
-            isSuperAdmin: account.isSuperAdmin,
-            createdBy: 'admin',
+        // Audit log the account creation
+        await createAuditLog(
+          {
+            action: AUDIT_ACTIONS.ACCOUNT_CREATED,
+            entityType: ENTITY_TYPES.ACCOUNT,
+            entityId: account.uuid,
+            actorId: accountId,
+            targetId: account.uuid,
+            details: {
+              email: account.email,
+              fullName: account.fullName,
+              isSuperAdmin: account.isSuperAdmin,
+              createdBy: 'admin',
+            },
           },
-        },
-        req,
-        undefined,
-        tx
-      )
+          req,
+          undefined,
+          tx
+        )
 
-      return account
-    })
+        return account
+      })
+      .catch((err) => {
+        // 23505 on the email index: the email is taken. The index decides, so two identical
+        // requests at once cannot both pass a check that comes first. Any other 23505 stays a 500.
+        if (err?.cause?.code === '23505' && err.cause.constraint === 'accounts_email_unique') {
+          throw HttpErrors.Conflict('An account with this email already exists')
+        }
+        throw err
+      })
 
     if (!newAccount) {
       const response = apiResponse.error(HttpErrors.DatabaseError('Failed to create account'))

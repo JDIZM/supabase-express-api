@@ -3,7 +3,6 @@ import { STAGE } from './config.ts'
 import { logger } from './helpers/index.ts'
 
 const FEATURE_FLAGS = {
-  Example: 'Example',
   Sentry: 'Sentry',
 } as const
 

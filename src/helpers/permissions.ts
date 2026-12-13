@@ -1,12 +1,9 @@
 import { logger } from './logger.ts'
 
 export const API_ROUTES = {
-  root: '/',
   login: '/login',
   signUp: '/signup',
   me: '/me',
-  accounts: '/accounts',
-  accountById: '/accounts/:id',
   // profiles: "/profiles", // Removed - access through workspace context
   // profileById: "/profiles/:id", // Removed - access through workspace context
   workspaces: '/workspaces',
@@ -37,7 +34,6 @@ export type Routes = Route[]
 export const ROLES = {
   Admin: 'admin',
   User: 'user',
-  Owner: 'owner',
 } as const
 
 export type Role = (typeof ROLES)[keyof typeof ROLES] | ''
@@ -67,23 +63,11 @@ export type PermissionsMap = Map<Route, ResourceWithMeta>
 
 export const permissions: PermissionsMap = new Map()
 
-permissions.set(API_ROUTES.root, { permissions: {}, authenticated: false })
 permissions.set(API_ROUTES.login, { permissions: {}, authenticated: false })
 permissions.set(API_ROUTES.signUp, { permissions: {}, authenticated: false })
 
 permissions.set(API_ROUTES.me, {
   permissions: { GET: '' },
-  authenticated: true,
-})
-
-permissions.set(API_ROUTES.accounts, {
-  permissions: { GET: '', POST: '' },
-  authenticated: true,
-  super: true,
-})
-
-permissions.set(API_ROUTES.accountById, {
-  permissions: { GET: ROLES.Owner, PATCH: ROLES.Owner },
   authenticated: true,
 })
 
@@ -278,7 +262,7 @@ export function isExplicitlyPublicRoute(entry: ResourceWithMeta | undefined): bo
   return entry !== undefined && !entry.authenticated
 }
 
-// The only routes that may skip isAuthorized, as "METHOD path". The auth routes (/, /login,
+// The only routes that may skip isAuthorized, as "METHOD path". The auth routes (/login,
 // /signup) run through it with a public permissions entry, so they are not listed here.
 const PUBLIC_ROUTES: ReadonlySet<string> = new Set([
   'GET /health',

@@ -236,8 +236,8 @@ describe('the real application route set', () => {
   })
 
   // Every test above builds a synthetic app, so all of them passed while the actual app could not
-  // start: the guard demanded a per-method permission, but `/`, `/login` and `/signup` are declared
-  // public at the path level (`{ permissions: {}, authenticated: false }`), so it named all three as
+  // start: the guard demanded a per-method permission, but `/login` and `/signup` are declared
+  // public at the path level (`{ permissions: {}, authenticated: false }`), so it named both as
   // undeclared and threw. Registering the REAL routes is the only assertion that could have caught
   // it — a synthetic app can only prove the guard agrees with the fixture it was handed.
   it('starts up clean, so a route or permission change cannot break boot without failing here first', async () => {
@@ -269,7 +269,7 @@ describe('the real application route set', () => {
     // missing entry: the first is a decision (no auth required on this path), the second is an
     // oversight that must fail closed. If these entries were deleted, the routes would keep working
     // — the guard skips them either way — but would become unauthenticated by accident.
-    for (const path of ['/', '/login', '/signup'] as const) {
+    for (const path of ['/login', '/signup'] as const) {
       expect(permissions.get(path)?.authenticated).toBe(false)
     }
   })

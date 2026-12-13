@@ -182,30 +182,6 @@ describe('workspace routes', () => {
   })
 })
 
-describe('account routes', () => {
-  it('given an account, when reading its own account by id, then 200', async () => {
-    const account = await createAccount(ctx.db)
-
-    const res = await request(ctx.app)
-      .get(`/accounts/${account}`)
-      .set('Authorization', bearer(account))
-
-    expect(res.status).toBe(200)
-    expect(res.body.data.uuid).toBe(account)
-  })
-
-  it('given an account, when reading another account by id, then 403', async () => {
-    const account = await createAccount(ctx.db)
-    const other = await createAccount(ctx.db)
-
-    const res = await request(ctx.app)
-      .get(`/accounts/${other}`)
-      .set('Authorization', bearer(account))
-
-    expect(res.status).toBe(403)
-  })
-})
-
 describe('routes outside the permissions map', () => {
   it('given a route registered without a permissions entry, when called with a token, then 403', async () => {
     const { isAuthenticated } = await import('@/middleware/isAuthenticated.ts')

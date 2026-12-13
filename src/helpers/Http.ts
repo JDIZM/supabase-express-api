@@ -32,7 +32,6 @@ export const ErrorCode = {
 
   // 403 errors
   FORBIDDEN: 'FORBIDDEN',
-  INSUFFICIENT_PERMISSIONS: 'INSUFFICIENT_PERMISSIONS',
 
   // 404 errors
   NOT_FOUND: 'NOT_FOUND',
@@ -109,8 +108,6 @@ export const HttpErrors = {
   // 400 Bad Request
   BadRequest: (message = 'Bad Request') =>
     new HttpError(HttpStatusCode.BAD_REQUEST, message, ErrorCode.BAD_REQUEST),
-  InvalidInput: (message = 'Invalid input provided') =>
-    new HttpError(HttpStatusCode.BAD_REQUEST, message, ErrorCode.INVALID_INPUT),
   ValidationFailed: (message = 'Validation failed') =>
     new HttpError(HttpStatusCode.BAD_REQUEST, message, ErrorCode.VALIDATION_FAILED),
   MissingParameter: (parameter: string) =>
@@ -129,8 +126,6 @@ export const HttpErrors = {
   // 403 Forbidden
   Forbidden: (message = 'Access denied') =>
     new HttpError(HttpStatusCode.FORBIDDEN, message, ErrorCode.FORBIDDEN),
-  InsufficientPermissions: (message = 'Insufficient permissions') =>
-    new HttpError(HttpStatusCode.FORBIDDEN, message, ErrorCode.INSUFFICIENT_PERMISSIONS),
 
   // 404 Not Found
   NotFound: (resource = 'Resource') =>
@@ -139,10 +134,6 @@ export const HttpErrors = {
   // 409 Conflict
   Conflict: (message = 'Resource conflict') =>
     new HttpError(HttpStatusCode.CONFLICT, message, ErrorCode.CONFLICT),
-
-  // 422 Unprocessable Entity
-  UnprocessableEntity: (message = 'Unable to process request') =>
-    new HttpError(HttpStatusCode.UNPROCESSABLE_ENTITY, message, ErrorCode.UNPROCESSABLE_ENTITY),
 
   // 429 Too Many Requests
   TooManyRequests: (message = 'Too many requests') =>

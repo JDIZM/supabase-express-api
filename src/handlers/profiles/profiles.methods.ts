@@ -1,14 +1,8 @@
 import { logger } from '@/helpers/index.ts'
-import {
-  profileInsertSchema,
-  profiles,
-  uuidSchema,
-  type ProfileInsertType,
-  type ProfileSelectType,
-} from '@/schema.ts'
+import { profileInsertSchema, profiles, type ProfileInsertType } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { type DbTransaction } from '@/types/database.ts'
-import { eq, type InferInsertModel } from 'drizzle-orm'
+import { type InferInsertModel } from 'drizzle-orm'
 
 export async function createDbProfile(
   profile: InferInsertModel<typeof profiles>,
@@ -34,19 +28,3 @@ export async function createDbProfile(
 
   return result
 }
-
-export async function getProfileById(profileId: string): Promise<ProfileSelectType[]> {
-  const validationResult = uuidSchema.safeParse(profileId)
-  if (!validationResult.success) {
-    throw new Error(`Invalid profile ID: ${validationResult.error.message}`)
-  }
-
-  const equals = eq(profiles.uuid, profileId)
-
-  const result = await db.select().from(profiles).where(equals).execute()
-
-  return result
-}
-
-// getProfilesByAccountId and hasExistingProfile removed - no longer used
-// Profile access is now done through workspace context in /me and workspace endpoints

@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - main
+  pull_request:
+  release:
+    types:
+      - released
 
 jobs:
   test-and-build:
@@ -26,11 +30,12 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v7
-      - uses: volta-cli/action@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
-      - run: volta install pnpm
-      - run: pnpm install
+      # Corepack reads the pnpm version from the packageManager field in package.json.
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
       - run: pnpm run lint:check
       - run: pnpm run format:check
       - run: pnpm run tsc:check
@@ -58,11 +63,11 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v7
-      - uses: volta-cli/action@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: volta install pnpm
-      - run: pnpm install
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
 
       - name: Apply migrations to a fresh database
         env:
