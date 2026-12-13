@@ -244,6 +244,22 @@ export function markAsAuthorizationGuard<T extends (...args: never[]) => unknown
   return fn
 }
 
+// Same idea for validateRequest: the guard finds it by marker, so it can require that it comes
+// after isAuthorized (a 400 before authorization tells a caller what a route takes).
+const VALIDATOR_MARKER = Symbol.for('supabase-express-api:validateRequestMiddleware')
+
+export function markAsValidator<T extends (...args: never[]) => unknown>(fn: T): T {
+  Object.defineProperty(fn, VALIDATOR_MARKER, { value: true, enumerable: false })
+  return fn
+}
+
+function isValidator(fn: unknown): boolean {
+  return (
+    typeof fn === 'function' &&
+    Boolean((fn as unknown as Record<symbol, unknown>)[VALIDATOR_MARKER])
+  )
+}
+
 function isAuthorizationGuard(fn: unknown): boolean {
   return (
     typeof fn === 'function' &&
@@ -311,6 +327,13 @@ export function findRoutesMissingPermissions(
         continue
       }
 
+      // A validator before the guard would answer 400 to a caller who may not use the route.
+      const validatorAt = chain.findIndex((routeLayer) => isValidator(routeLayer.handle))
+      if (validatorAt !== -1 && validatorAt < guardAt) {
+        offenders.push(`${method} ${route.path} (validateRequest runs before isAuthorized)`)
+        continue
+      }
+
       const entry = permissionsMap.get(route.path as Route)
       if (isExplicitlyPublicRoute(entry)) continue
 
@@ -343,7 +366,7 @@ export function assertAllRoutesHavePermissions(
 
   if (offenders.length > 0) {
     throw new Error(
-      'Routes registered without isAuthorized or without a matching permissions entry: ' +
+      'Routes registered without isAuthorized, with validateRequest before it, or without a matching permissions entry: ' +
         offenders.join(', ')
     )
   }

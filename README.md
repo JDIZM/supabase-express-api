@@ -623,6 +623,9 @@ Register every route directly on `app` (in `src/routes/`) with `isAuthorized`, a
 methods to the map in `src/helpers/permissions.ts`. Startup fails if a route skips `isAuthorized`
 or has no entry. Only `GET /health`, `GET /docs` and `GET /openapi.json` may skip it.
 
+Put `validateRequest(...)` after `isAuthorized`, so a caller who may not use a route learns nothing
+about its input from a 400. Startup fails for a route that puts it first.
+
 A public route still goes through `isAuthorized`. Give it an entry that needs no sign-in, as
 `/login` and `/signup` have: `{ permissions: {}, authenticated: false }`.
 

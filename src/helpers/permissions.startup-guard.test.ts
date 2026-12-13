@@ -1,6 +1,7 @@
 import express from 'express'
 import type { NextFunction, Request, Response } from 'express'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { validateRequest } from '@/middleware/validateRequest.ts'
 import { buildRouterApp } from '@/test-support/route-app.ts'
 import {
   assertAllRoutesHavePermissions,
@@ -55,6 +56,27 @@ describe('assertAllRoutesHavePermissions', () => {
     app.get('/workspaces', (_req, res) => res.end(), isAuthorized)
 
     expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(/GET \/workspaces/)
+  })
+
+  // A 400 before authorization would tell a caller who may not use the route what it takes.
+  it('given validateRequest before isAuthorized, when startup checks the routes, then it throws naming the route', () => {
+    const app = express()
+    app.patch('/workspaces/:id/profile', validateRequest({}), isAuthorized, (_req, res) =>
+      res.end()
+    )
+
+    expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(
+      /PATCH \/workspaces\/:id\/profile \(validateRequest runs before isAuthorized\)/
+    )
+  })
+
+  it('given validateRequest after isAuthorized, when startup checks the routes, then the route is not reported', () => {
+    const app = express()
+    app.patch('/workspaces/:id/profile', isAuthorized, validateRequest({}), (_req, res) =>
+      res.end()
+    )
+
+    expect(findRoutesMissingPermissions(app, permissions)).toEqual([])
   })
 
   it('given a Router mounted with app.use, when startup checks the routes, then it throws', () => {

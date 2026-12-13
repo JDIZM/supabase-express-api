@@ -68,6 +68,25 @@ describe('admin list query values', () => {
     expect(res.status).toBe(200)
     expect(res.body.data.period).toBe('7 days')
   })
+
+  it('given an audit row, when asking for audit log stats, then every count is a number', async () => {
+    await ctx.db.insert(auditLogs).values({
+      action: 'test',
+      entityType: 'test',
+      entityId: randomUUID(),
+      actorId: superAdmin,
+      actorEmail: 'a@example.com',
+    })
+
+    const { actionStats, entityTypeStats, topActors, dailyActivity } = (
+      await list('/admin/audit-logs/stats')
+    ).body.data
+
+    for (const rows of [actionStats, entityTypeStats, topActors, dailyActivity]) {
+      expect(rows.length).toBeGreaterThan(0)
+      for (const row of rows) expect(row.count).toBeTypeOf('number')
+    }
+  })
 })
 
 describe('admin list totals', () => {
@@ -85,6 +104,12 @@ describe('admin list totals', () => {
       expect(res.body.data.pagination.total).toBe(await ctx.db.$count(table))
     }
   )
+
+  it('given workspaces with members, when listing workspaces, then memberCount is the number of members', async () => {
+    const res = await list('/admin/workspaces')
+
+    for (const row of res.body.data.workspaces) expect(row.memberCount).toBe(3)
+  })
 
   it('given audit rows, when listing audit logs, then total is a number', async () => {
     await ctx.db.insert(auditLogs).values({
