@@ -112,7 +112,7 @@ This template provides a robust foundation for building scalable APIs with:
 4. **Configure environment** (edit `.env`):
 
    ```bash
-   # Database. The API reads these. `pnpm migrate` also accepts a single
+   # Database. The API and `pnpm migrate` use DATABASE_URL instead when it is set.
    # DATABASE_URL=postgresql://postgres:your-password@localhost:5432/your-database
    POSTGRES_HOST=localhost
    POSTGRES_USER=postgres
@@ -480,10 +480,10 @@ default is "deny".
 Supabase puts in front of your database. A caller who has your publishable key can reach it
 directly. RLS stops that caller from reading or writing rows.
 
-**What RLS does not protect: this API.** The API connects to Postgres as `POSTGRES_USER`. That
-role must own the tables or have `BYPASSRLS`, or RLS hides every row from it. (`pnpm migrate`
-prefers `DATABASE_URL`, so the role that creates the tables can differ from `POSTGRES_USER`.
-Check that they match.) The API enforces tenancy in application code instead:
+**What RLS does not protect: this API.** The API connects to Postgres as the user in
+`DATABASE_URL`, or as `POSTGRES_USER`. That role must own the tables or have `BYPASSRLS`, or RLS
+hides every row from it. (Give `pnpm migrate` the same settings, so the role that creates the
+tables is the role the API uses.) The API enforces tenancy in application code instead:
 `src/middleware/isAuthorized.ts`, `src/helpers/permissions.ts` and the `WHERE` clauses in
 `src/handlers/`. A missing check there has no second layer below it.
 
@@ -510,7 +510,7 @@ counters. A shared store, such as Redis, is the next step once you run more than
 
 | Variable | Purpose | Used By |
 |----------|---------|---------|
-| `POSTGRES_*` | Drizzle ORM data queries (`pnpm migrate` prefers `DATABASE_URL`) | API |
+| `DATABASE_URL` or `POSTGRES_*` | Drizzle ORM data queries and `pnpm migrate`. `DATABASE_URL` wins when set | API |
 | `SUPABASE_PUBLISHABLE_KEY` | Auth operations (getClaims, signIn) | API |
 | `SUPABASE_SECRET_KEY` | Admin operations (optional). Signup needs it to remove the auth user when the account insert fails | API |
 
@@ -738,8 +738,13 @@ For information on confguring the app level environment variables see [How to us
 - `SUPABASE_URL`: `https://<supabase-id>.supabase.co`
 - `SUPABASE_PUBLISHABLE_KEY`: `sb_publishable_abcdefghijklm`
 
-The API reads the database settings below, not `DATABASE_URL`. Without `POSTGRES_PASSWORD` it
-fails at startup in production. `DATABASE_URL` is only for `pnpm migrate`.
+Set `DATABASE_URL`, or the settings below. In production the API fails at startup without one
+of `DATABASE_URL` or `POSTGRES_PASSWORD`.
+
+TLS: with the settings below and `NODE_ENV=production`, the API uses TLS and checks the server's
+certificate against Node's trusted CAs. With `DATABASE_URL`, the URL decides (`?sslmode=verify-full`).
+If your provider signs its certificate with its own CA (Supabase does), download that CA and set
+`NODE_EXTRA_CA_CERTS=/path/to/ca.crt`. Do not turn the check off.
 
 - `POSTGRES_HOST`: `<region>.pooler.supabase.com`
 - `POSTGRES_USER`: `postgres.<supabase-id>`

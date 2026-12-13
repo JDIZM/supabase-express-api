@@ -4,14 +4,21 @@ import { config } from '../../config.ts'
 import { logger } from '@/helpers/index.ts'
 import * as schema from '../../schema.ts'
 
-// A pool, not one shared client: a transaction must hold its own connection.
-const pool = new pg.Pool({
-  host: config.db_host,
-  port: config.db_port,
-  user: config.db_user,
-  password: config.db_password,
-  database: config.db_name,
-})
+// A pool, not one shared client: a transaction must hold its own connection. TLS as in
+// drizzle.config.ts: DATABASE_URL sets its own (sslmode); POSTGRES_* uses TLS with certificate
+// checks in production. Elsewhere ssl stays unset, so pg still reads PGSSLMODE.
+const pool = new pg.Pool(
+  config.databaseUrl
+    ? { connectionString: config.databaseUrl }
+    : {
+        host: config.db_host,
+        port: config.db_port,
+        user: config.db_user,
+        password: config.db_password,
+        database: config.db_name,
+        ssl: config.env === 'production' || undefined,
+      }
+)
 
 // Without a listener, an error on an idle connection (a database restart) ends the process.
 pool.on('error', (err) => logger.error({ err }, 'idle database connection error'))

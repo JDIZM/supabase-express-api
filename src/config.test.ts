@@ -31,6 +31,7 @@ describe('parseConfig', () => {
 
   beforeEach(() => {
     process.env = { ...originalEnv }
+    delete process.env.DATABASE_URL
     vi.clearAllMocks()
     dotenvConfig.mockReset()
   })
@@ -62,6 +63,7 @@ describe('parseConfig', () => {
   it('surfaces the intended message for a MISSING required production var (not a generic type error)', async () => {
     Object.assign(process.env, REQUIRED_PROD_ENV)
     delete process.env.POSTGRES_PASSWORD
+    delete process.env.DATABASE_URL
 
     const { logger } = await import('@/helpers/logger.ts')
     vi.resetModules()
@@ -69,9 +71,21 @@ describe('parseConfig', () => {
     await import('./config.ts').catch(() => undefined)
 
     const calls = (logger.error as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]))
-    expect(calls.some((msg) => msg.includes('POSTGRES_PASSWORD is required in production'))).toBe(
-      true
-    )
+    expect(
+      calls.some((msg) =>
+        msg.includes('POSTGRES_PASSWORD is required in production, unless DATABASE_URL is set')
+      )
+    ).toBe(true)
+  })
+
+  // A managed database often gives one connection string and no separate password.
+  it('given production with DATABASE_URL and no POSTGRES_PASSWORD, when the config loads, then it starts with the URL', async () => {
+    const url = 'postgresql://app:secret@db.example.com:5432/app'
+    Object.assign(process.env, REQUIRED_PROD_ENV, { DATABASE_URL: url })
+    delete process.env.POSTGRES_PASSWORD
+    vi.resetModules()
+
+    expect((await import('./config.ts')).config.databaseUrl).toBe(url)
   })
 
   it('surfaces the intended message for an EMPTY required production var', async () => {

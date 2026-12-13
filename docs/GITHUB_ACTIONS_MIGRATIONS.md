@@ -51,7 +51,7 @@ export const config = {
   db_user: process.env.POSTGRES_USER || "postgres",
   db_password: process.env.POSTGRES_PASSWORD || "postgres",
   db_name: process.env.POSTGRES_DB || "postgres"
-  // SSL enabled for non-development environments
+  // DATABASE_URL replaces these when set. TLS is on only when NODE_ENV is production.
 };
 ```
 
@@ -390,7 +390,7 @@ env:
   POSTGRES_USER: postgres.abc123
   POSTGRES_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
   POSTGRES_DB: postgres
-  # SSL is automatically enabled for non-development
+  # NODE_ENV=production turns TLS on, with certificate checks
 ```
 
 ### Self-Hosted PostgreSQL
