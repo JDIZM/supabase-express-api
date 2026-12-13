@@ -1,8 +1,8 @@
 import {
   AuthTokenDataSchema,
-  LoginRequestSchema,
-  RefreshRequestSchema,
-  SignupRequestSchema,
+  type LoginRequestSchema,
+  type RefreshRequestSchema,
+  type SignupRequestSchema,
 } from '@/docs/openapi-schemas.ts'
 import { createDbAccount } from '@/handlers/accounts/accounts.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
@@ -34,17 +34,7 @@ export const signUpWithSupabase = async (
 }
 
 export const signUp = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const validation = SignupRequestSchema.safeParse(req.body)
-
-  if (!validation.success) {
-    const response = apiResponse.error(
-      HttpErrors.ValidationFailed(`Invalid request data: ${validation.error.message}`)
-    )
-    res.status(response.code).send(response)
-    return
-  }
-
-  const { email, password, fullName, phone } = validation.data
+  const { email, password, fullName, phone } = req.body as z.infer<typeof SignupRequestSchema>
 
   const signedUp = await signUpWithSupabase(email, password)
 
@@ -121,16 +111,7 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
 export const signInWithPassword = asyncHandler(
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const validation = LoginRequestSchema.safeParse(req.body)
-      if (!validation.success) {
-        const response = apiResponse.error(
-          HttpErrors.ValidationFailed(`Invalid request data: ${validation.error.message}`)
-        )
-        res.status(response.code).send(response)
-        return
-      }
-
-      const { email, password } = validation.data
+      const { email, password } = req.body as z.infer<typeof LoginRequestSchema>
 
       const { data, error } = await createAuthClient().auth.signInWithPassword({
         email,
@@ -173,17 +154,10 @@ export const signInWithPassword = asyncHandler(
 // Account status is not checked here, as at login: every route that needs sign-in checks it, so a
 // suspended account's new token is refused there.
 export const refreshSession = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const validation = RefreshRequestSchema.safeParse(req.body)
-  if (!validation.success) {
-    const response = apiResponse.error(
-      HttpErrors.ValidationFailed(`Invalid request data: ${validation.error.message}`)
-    )
-    res.status(response.code).send(response)
-    return
-  }
+  const { refreshToken } = req.body as z.infer<typeof RefreshRequestSchema>
 
   const { data, error } = await createAuthClient().auth.refreshSession({
-    refresh_token: validation.data.refreshToken,
+    refresh_token: refreshToken,
   })
 
   if (error || !data.session || !data.user) {

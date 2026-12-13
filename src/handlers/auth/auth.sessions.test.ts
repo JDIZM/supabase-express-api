@@ -60,6 +60,24 @@ it('given Supabase cannot be reached, when a user logs in, then 503 so the clien
   expect(res.status).toBe(503)
 })
 
+// The stub signs in any email whose password is CORRECT_PASSWORD and refreshes any "refresh:" token,
+// so a 200 here would mean the body reached Supabase unchecked.
+it('given a login body whose email is not an email, when a user logs in, then the fixed 400 without the field name', async () => {
+  const res = await request(ctx.app)
+    .post('/login')
+    .send({ email: 'not-an-email', password: CORRECT_PASSWORD })
+
+  expect([res.status, res.body.message]).toEqual([400, 'Invalid request body'])
+  expect(res.text).not.toMatch(/email/)
+})
+
+it('given a refresh body with an empty token, when a client refreshes, then the fixed 400 without the field name', async () => {
+  const res = await refresh('')
+
+  expect([res.status, res.body.message]).toEqual([400, 'Invalid request body'])
+  expect(res.text).not.toMatch(/refreshToken/)
+})
+
 // Refresh does not check the account status; every signed-in route does.
 it('given a suspended account, when it refreshes and uses the new access token, then the route refuses it', async () => {
   const account = await createAccount(ctx.db)

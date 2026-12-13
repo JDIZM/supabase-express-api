@@ -6,7 +6,10 @@ import { validateRequest } from '@/middleware/validateRequest.ts'
 import {
   InvitationAcceptSchema,
   InvitationCreateSchema,
+  LoginRequestSchema,
   MemberRoleUpdateSchema,
+  RefreshRequestSchema,
+  SignupRequestSchema,
 } from '@/docs/openapi-schemas.ts'
 import { permissions } from '@/helpers/index.ts'
 import { refreshSession, signInWithPassword, signUp } from '@/handlers/auth/auth.handlers.ts'
@@ -50,6 +53,7 @@ export function routes(app: Application): void {
     loginRateLimit,
     isAuthenticated,
     isAuthorized,
+    validateRequest({ body: LoginRequestSchema }),
     signInWithPassword
   )
   app.post(
@@ -58,9 +62,17 @@ export function routes(app: Application): void {
     refreshRateLimit,
     isAuthenticated,
     isAuthorized,
+    validateRequest({ body: RefreshRequestSchema }),
     refreshSession
   )
-  app.post(API_ROUTES.signUp, signupRateLimit, isAuthenticated, isAuthorized, signUp)
+  app.post(
+    API_ROUTES.signUp,
+    signupRateLimit,
+    isAuthenticated,
+    isAuthorized,
+    validateRequest({ body: SignupRequestSchema }),
+    signUp
+  )
 
   // User profile route - critical to check status here
   app.get(API_ROUTES.me, isAuthenticated, checkAccountStatus, isAuthorized, getCurrentUser)
