@@ -1,5 +1,5 @@
 import { MemberRoleUpdateSchema } from '@/docs/openapi-schemas.ts'
-import { assertActsAsOwner, lockWorkspace } from '@/handlers/workspaces/workspaces.methods.ts'
+import { lockWorkspace } from '@/handlers/workspaces/workspaces.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { asyncHandler, getSingleParam } from '@/helpers/request.ts'
@@ -19,14 +19,13 @@ import { isValidRole } from './memberships.methods.ts'
 /**
  * Lock the workspace row, then read the membership in that workspace. Membership changes in one
  * workspace then run one at a time, so two requests cannot both pass the last-admin check.
- * When `guardOwner` is set (a demotion or a removal), a change to the owner's membership needs
- * the owner or a super admin. Promoting the owner back to admin is open to any admin.
+ * When `guardOwner` is set (a demotion or a removal), the owner's membership is refused for every
+ * caller: the owner stays an admin member. Promoting an owner who is not an admin is allowed.
  */
 async function lockMembership(
   tx: DbTransaction,
   workspaceId: string,
   memberId: string,
-  callerId: string | undefined,
   guardOwner: boolean
 ) {
   const workspace = await lockWorkspace(tx, workspaceId)
@@ -46,7 +45,7 @@ async function lockMembership(
   }
 
   if (guardOwner && membership.accountId === workspace.accountId) {
-    await assertActsAsOwner(tx, workspace.accountId, callerId)
+    throw HttpErrors.Forbidden('The workspace owner cannot be demoted or removed')
   }
 
   return membership
@@ -125,7 +124,7 @@ export const getWorkspaceMembers = asyncHandler(
 /**
  * PUT /workspaces/:id/members/:memberId/role
  * Update a member's role in the workspace
- * Requires: Admin role in the workspace; demoting the owner also needs the owner or a super admin
+ * Requires: Admin role in the workspace. The workspace owner cannot be demoted by anyone.
  * Body: { role: "admin" | "user" }
  */
 export const updateMemberRole = asyncHandler(async (req: Request, res: Response): Promise<void> => {
@@ -170,13 +169,7 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
   }
 
   const updatedMembership = await db.transaction(async (tx) => {
-    const membership = await lockMembership(
-      tx,
-      workspaceId,
-      memberId,
-      req.accountId,
-      role === 'user'
-    )
+    const membership = await lockMembership(tx, workspaceId, memberId, role === 'user')
 
     if (membership.role === 'admin' && role === 'user') {
       await assertNotLastAdmin(tx, workspaceId)
@@ -215,7 +208,7 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
 /**
  * DELETE /workspaces/:id/members/:memberId
  * Remove a member from the workspace
- * Requires: Admin role in the workspace; removing the owner also needs the owner or a super admin
+ * Requires: Admin role in the workspace. The workspace owner cannot be removed by anyone.
  */
 export const removeMember = asyncHandler(async (req: Request, res: Response): Promise<void> => {
   // See getWorkspaceMembers above: req.workspaceId is the resolved, isAuthorized-verified id.
@@ -240,7 +233,7 @@ export const removeMember = asyncHandler(async (req: Request, res: Response): Pr
   }
 
   await db.transaction(async (tx) => {
-    const membershipToRemove = await lockMembership(tx, workspaceId, memberId, req.accountId, true)
+    const membershipToRemove = await lockMembership(tx, workspaceId, memberId, true)
 
     if (membershipToRemove.role === 'admin') {
       await assertNotLastAdmin(tx, workspaceId)

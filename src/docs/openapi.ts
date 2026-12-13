@@ -455,7 +455,7 @@ registry.registerPath({
   path: '/workspaces/{id}/members/{memberId}/role',
   summary: 'Update member role',
   description:
-    "Update a workspace member's role (Admin only). Demoting the workspace owner also needs the owner or a super admin; any other admin gets 403. Any admin can promote the owner back to admin.",
+    "Update a workspace member's role (Admin only). The workspace owner cannot be demoted, by anyone: that request gets 403. An owner who is not an admin can be promoted.",
   security: [{ bearerAuth: [] }],
   tags: ['Members'],
   request: {
@@ -492,7 +492,7 @@ registry.registerPath({
   path: '/workspaces/{id}/members/{memberId}',
   summary: 'Remove workspace member',
   description:
-    'Remove a member from the workspace (Admin only). Removing the workspace owner also needs the owner or a super admin; any other admin gets 403.',
+    'Remove a member from the workspace (Admin only). The workspace owner cannot be removed, by anyone: that request gets 403.',
   security: [{ bearerAuth: [] }],
   tags: ['Members'],
   request: {
