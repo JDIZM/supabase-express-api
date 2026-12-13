@@ -29,7 +29,7 @@ pool
     logger.info('connected to database')
   })
   .catch((err) => {
-    logger.error({ msg: 'database connection error', error: err })
+    logger.error({ err }, 'database connection error')
     process.exit(1)
   })
 

@@ -44,8 +44,15 @@ const configSchema = z.object({
   env: z.enum(stages),
   port: z.coerce.number().int().positive().default(4000),
   appUrl: z.string().min(1),
-  // When set, the pool uses it and ignores POSTGRES_*.
-  databaseUrl: z.string().optional(),
+  // When set, the pool uses it and ignores POSTGRES_*. In production it must say how to use TLS,
+  // as drizzle.config.ts requires too: without sslmode, pg connects in plain text.
+  databaseUrl: z
+    .string()
+    .optional()
+    .refine((url) => !url || STAGE !== 'production' || /[?&]sslmode=/.test(url), {
+      message:
+        'DATABASE_URL must set sslmode in production, eg. ?sslmode=verify-full (sslmode=disable turns TLS off)',
+    }),
   db_host: z.string().min(1).default('localhost'),
   db_port: z.coerce.number().int().positive().default(5432),
   db_user: z.string().min(1).default('postgres'),

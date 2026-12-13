@@ -14,6 +14,7 @@ async function loadDb(env: Record<string, string>) {
   vi.stubEnv('POSTGRES_PORT', port)
   vi.stubEnv('POSTGRES_USER', user)
   vi.stubEnv('POSTGRES_PASSWORD', password)
+  vi.stubEnv('DATABASE_URL', '')
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value)
   vi.resetModules()
   return (await import('@/services/db/drizzle.ts')).db
@@ -43,8 +44,9 @@ it('given DATABASE_URL and POSTGRES_DB name different databases, when the app qu
   expect(rows[0].name).toBe('postgres')
 })
 
-// The test Postgres has no TLS, so a connection that insists on TLS is refused.
-it('given production and the POSTGRES_* settings, when the app connects, then it requires TLS', async () => {
+// ssl: true is TLS with the certificate checked. The test Postgres has no TLS, so the connection is
+// refused.
+it('given production and the POSTGRES_* settings, when the app connects, then it requires TLS with certificate checks', async () => {
   const db = await loadDb({
     NODE_ENV: 'production',
     SUPABASE_URL: 'https://test-project.supabase.co',
@@ -52,5 +54,6 @@ it('given production and the POSTGRES_* settings, when the app connects, then it
   })
   end = () => db.$client.end()
 
+  expect(db.$client.options.ssl).toBe(true)
   await expect(db.$client.query('select 1')).rejects.toThrow(/does not support SSL/)
 })
