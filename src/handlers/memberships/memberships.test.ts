@@ -228,11 +228,28 @@ describe('percent-encoded workspace path', () => {
   })
 })
 
+/**
+ * A workspace whose owner is only a user, as old data can be. The owner is otherwise always an
+ * admin, so the last-admin rule can only be reached here.
+ */
+async function workspaceWithoutAdminOwner(admins: string[]) {
+  const owner = await createAccount(ctx.db)
+  const workspaceId = await createWorkspace(ctx.db, owner)
+  await ctx.db
+    .update(workspaceMemberships)
+    .set({ role: 'user' })
+    .where(eq(workspaceMemberships.workspaceId, workspaceId))
+  const memberships = await Promise.all(
+    admins.map((accountId) => addMember(ctx.db, workspaceId, accountId, 'admin'))
+  )
+  return { workspaceId, memberships }
+}
+
 describe('last admin', () => {
-  it('given the only admin, when demoting themself, then 400 and they stay admin', async () => {
+  it('given an owner who is a user and the only admin, when the admin demotes themself, then 400 and they stay admin', async () => {
     const adminA = await createAccount(ctx.db)
-    const workspaceA = await createWorkspace(ctx.db, adminA)
-    const membershipId = (await rowsOf(workspaceA)).memberships[0]!.uuid
+    const { workspaceId: workspaceA, memberships } = await workspaceWithoutAdminOwner([adminA])
+    const membershipId = memberships[0]!
 
     const res = await request(ctx.app)
       .put(`/workspaces/${workspaceA}/members/${membershipId}/role`)
@@ -257,23 +274,21 @@ describe('last admin', () => {
         request(ctx.app).delete(`/workspaces/${workspaceId}/members/${membershipId}`),
     },
   ])(
-    'given two admins, when the owner $name the other and themself at the same time, then one admin remains',
+    'given two admins and an owner who is a user, when each admin $name the other at the same time, then one admin remains',
     async ({ send }) => {
       // Five rounds: in the first, the two requests can run one after the other while the pool
       // opens its second connection, so a single round can miss a missing lock.
       for (let round = 0; round < 5; round++) {
         const first = await createAccount(ctx.db)
-        const workspaceId = await createWorkspace(ctx.db, first)
         const second = await createAccount(ctx.db)
-        const secondMembership = await addMember(ctx.db, workspaceId, second, 'admin')
-        const [firstMembership] = (await rowsOf(workspaceId)).memberships.filter(
-          (m) => m.accountId === first
-        )
+        const {
+          workspaceId,
+          memberships: [firstMembership, secondMembership],
+        } = await workspaceWithoutAdminOwner([first, second])
 
-        // The owner makes both changes: a second admin cannot change the owner's membership.
         await Promise.all([
-          send(workspaceId, secondMembership).set('Authorization', bearer(first)),
-          send(workspaceId, firstMembership!.uuid).set('Authorization', bearer(first)),
+          send(workspaceId, secondMembership!).set('Authorization', bearer(first)),
+          send(workspaceId, firstMembership!).set('Authorization', bearer(second)),
         ])
 
         const { memberships } = await rowsOf(workspaceId)
