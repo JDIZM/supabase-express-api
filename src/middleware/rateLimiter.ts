@@ -65,6 +65,14 @@ export const refreshRateLimit = createRateLimiter({
   skipSuccessfulRequests: true,
 })
 
+// Counts every login and refresh, successful or not, on one counter: each one is a Supabase call
+// from this server's address, so one client repeating valid logins could get the server refused.
+export const sessionRateLimit = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 60, // 60 logins and refreshes per 15 minutes
+  message: 'Too many sign-in and refresh requests, please try again later.',
+})
+
 export const signupRateLimit = createRateLimiter({
   ...authWindow,
   message: 'Too many authentication attempts, please try again later.',

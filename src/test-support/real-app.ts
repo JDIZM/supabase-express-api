@@ -28,42 +28,59 @@ const session = (accountId: string) => ({
   error: null,
 })
 
-vi.mock('@/services/supabase.ts', () => ({
-  supabase: {
-    auth: {
-      // The rejected token also returns claims, so a verifier that ignores the error lets it in.
-      getClaims: async (token: string) => ({
-        data: { claims: { sub: token.split(':')[0], email: token.split(':')[1] } },
-        error: token === REJECTED_TOKEN ? new Error('invalid JWT') : null,
-      }),
+vi.mock('@/services/supabase.ts', async () => {
+  const { AuthRetryableFetchError } = await import('@supabase/supabase-js')
+  // The error Supabase returns when it cannot be reached.
+  const unreachable = {
+    data: { user: null, session: null },
+    error: new AuthRetryableFetchError('fetch failed', 0),
+  }
+  return {
+    supabase: {
+      auth: {
+        // The rejected token also returns claims, so a verifier that ignores the error lets it in.
+        getClaims: async (token: string) => ({
+          data: { claims: { sub: token.split(':')[0], email: token.split(':')[1] } },
+          error: token === REJECTED_TOKEN ? new Error('invalid JWT') : null,
+        }),
+      },
     },
-  },
-  // /login, /refresh and /signup reach these. Nothing reaches the network.
-  createAuthClient: () => ({
-    auth: {
-      // CORRECT_PASSWORD signs in; the email's local part is the account id.
-      signInWithPassword: async ({ email, password }: { email: string; password: string }) =>
-        password === CORRECT_PASSWORD
-          ? session(email.split('@')[0]!)
-          : { data: { user: null, session: null }, error: new Error('Invalid login credentials') },
-      // A token "refresh:<account id>" refreshes; any other carries Supabase's error text.
-      refreshSession: async ({ refresh_token }: { refresh_token: string }) =>
-        refresh_token.startsWith('refresh:')
-          ? session(refresh_token.slice('refresh:'.length))
-          : {
-              data: { user: null, session: null },
-              error: new Error('Invalid Refresh Token: Refresh Token Not Found'),
-            },
-      signUp: async () => ({ data: {}, error: new Error('stubbed') }),
+    // /login, /refresh and /signup reach these. Nothing reaches the network.
+    createAuthClient: () => ({
+      auth: {
+        // CORRECT_PASSWORD signs in; the email's local part is the account id. SUPABASE_DOWN acts as
+        // an outage.
+        signInWithPassword: async ({ email, password }: { email: string; password: string }) =>
+          password === SUPABASE_DOWN
+            ? unreachable
+            : password === CORRECT_PASSWORD
+              ? session(email.split('@')[0]!)
+              : {
+                  data: { user: null, session: null },
+                  error: new Error('Invalid login credentials'),
+                },
+        // A token "refresh:<account id>" refreshes; any other carries Supabase's error text.
+        refreshSession: async ({ refresh_token }: { refresh_token: string }) =>
+          refresh_token === SUPABASE_DOWN
+            ? unreachable
+            : refresh_token.startsWith('refresh:')
+              ? session(refresh_token.slice('refresh:'.length))
+              : {
+                  data: { user: null, session: null },
+                  error: new Error('Invalid Refresh Token: Refresh Token Not Found'),
+                },
+        signUp: async () => ({ data: {}, error: new Error('stubbed') }),
+      },
+    }),
+    getSupabaseAdmin: () => {
+      throw new Error('getSupabaseAdmin is not available in tests')
     },
-  }),
-  getSupabaseAdmin: () => {
-    throw new Error('getSupabaseAdmin is not available in tests')
-  },
-}))
+  }
+})
 
 export const REJECTED_TOKEN = 'rejected-token'
 export const CORRECT_PASSWORD = 'correct-password'
+export const SUPABASE_DOWN = 'supabase-down'
 
 type App = (typeof import('@/app.ts'))['app']
 type Db = (typeof import('@/services/db/drizzle.ts'))['db']
@@ -111,6 +128,8 @@ export async function startApp(): Promise<{ app: App; db: Db; stop: () => Promis
     POSTGRES_USER: connection.user,
     POSTGRES_PASSWORD: connection.password,
     POSTGRES_DB: database,
+    // The app would use a DATABASE_URL from the shell in place of the settings above.
+    DATABASE_URL: '',
     // Required by src/config.ts; never used, because the Supabase client is stubbed above.
     SUPABASE_PUBLISHABLE_KEY: 'stubbed',
   })

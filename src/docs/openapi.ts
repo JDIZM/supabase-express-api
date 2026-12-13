@@ -182,6 +182,14 @@ registry.registerPath({
         },
       },
     },
+    503: {
+      description: 'Supabase could not be reached. Try again later',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
   },
 })
 
@@ -223,6 +231,14 @@ registry.registerPath({
     },
     401: {
       description: 'The refresh token was not accepted',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
+    503: {
+      description: 'Supabase could not be reached. Try again later',
       content: {
         'application/json': {
           schema: ErrorResponseSchema,

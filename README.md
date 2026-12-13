@@ -591,14 +591,16 @@ This project uses JWT bearer token for authentication. The claims, id and sub mu
 `POST /login` returns an access token, a refresh token and `expiresIn` (seconds). Send the access
 token as `Authorization: Bearer <token>`. Before it expires, send the refresh token to
 `POST /refresh` as `{ "refreshToken": "..." }`. The reply has the same shape as login. Supabase
-rotates refresh tokens, so keep the new one. Any refresh failure is a 401 with no detail: sign in
-again.
+rotates refresh tokens, so keep the new one. A 401 with no detail means the refresh token was not
+accepted: sign in again. A 503 means Supabase could not be reached: try again later.
 
 Refresh does not check the account status. Every route that needs sign-in does, so a suspended
 account's new token is refused there.
 
 Login, signup and refresh each have their own limit of 5 requests per 15 minutes per address.
-Login and refresh count only failed requests.
+Login and refresh count only failed requests. Logins and refreshes together, successful or not,
+also share a limit of 60 per 15 minutes per address: each one is a Supabase call from the
+server's address.
 
 ## Permissions
 
@@ -739,9 +741,11 @@ Set `DATABASE_URL`, or the settings below. In production the API fails at startu
 of `DATABASE_URL` or `POSTGRES_PASSWORD`.
 
 TLS: with the settings below and `NODE_ENV=production`, the API uses TLS and checks the server's
-certificate against Node's trusted CAs. With `DATABASE_URL`, the URL decides (`?sslmode=verify-full`).
-If your provider signs its certificate with its own CA (Supabase does), download that CA and set
-`NODE_EXTRA_CA_CERTS=/path/to/ca.crt`. Do not turn the check off.
+certificate against Node's trusted CAs. With `DATABASE_URL`, the URL's `sslmode` decides, and in
+production the API and `pnpm migrate` refuse a URL without one (`?sslmode=verify-full`, or
+`?sslmode=disable` to turn TLS off on purpose). If your provider signs its certificate with its own
+CA (Supabase does), download that CA and set the `NODE_EXTRA_CA_CERTS` environment variable to the
+file's path. Do not turn the check off.
 
 - `POSTGRES_HOST`: `<region>.pooler.supabase.com`
 - `POSTGRES_USER`: `postgres.<supabase-id>`

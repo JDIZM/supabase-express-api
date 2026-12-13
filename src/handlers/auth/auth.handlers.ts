@@ -10,7 +10,7 @@ import { apiResponse } from '@/helpers/response.ts'
 import { logger } from '@/helpers/logger.ts'
 import { asyncHandler } from '@/helpers/request.ts'
 import { createAuthClient, getSupabaseAdmin } from '@/services/supabase.ts'
-import type { Session, User } from '@supabase/supabase-js'
+import { isAuthRetryableFetchError, type Session, type User } from '@supabase/supabase-js'
 import type { NextFunction, Request, Response } from 'express'
 import type { z } from 'zod'
 
@@ -141,7 +141,12 @@ export const signInWithPassword = asyncHandler(
         // Don't expose the original error to the client. This is a security risk.
         // We also don't want to throw errors in the handler, because they will be caught by the asyncHandler and reported to Sentry.
         logger.error({ error }, 'Unable to signInWithPassword')
-        const response = apiResponse.error(HttpErrors.Unauthorized('Unable to sign in'))
+        // Supabase could not be reached: the client should retry, not ask for the password again.
+        const response = apiResponse.error(
+          isAuthRetryableFetchError(error)
+            ? HttpErrors.ServiceUnavailable()
+            : HttpErrors.Unauthorized('Unable to sign in')
+        )
         res.status(response.code).send(response)
         return
       }
@@ -184,7 +189,12 @@ export const refreshSession = asyncHandler(async (req: Request, res: Response): 
   if (error || !data.session || !data.user) {
     // The Supabase error names the cause; the client gets one generic reply.
     logger.warn({ error }, 'Unable to refresh session')
-    const response = apiResponse.error(HttpErrors.Unauthorized('Unable to refresh session'))
+    // Supabase could not be reached: the client should retry, not sign in again.
+    const response = apiResponse.error(
+      isAuthRetryableFetchError(error)
+        ? HttpErrors.ServiceUnavailable()
+        : HttpErrors.Unauthorized('Unable to refresh session')
+    )
     res.status(response.code).send(response)
     return
   }
