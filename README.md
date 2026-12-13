@@ -568,9 +568,6 @@ docker build . --tag node-express
 # or to build with a specific platform
 docker build . --tag node-express --platform linux/amd64
 
-# or build a specific stage eg dev
-docker build . --target dev --tag node-express
-
 # start the docker container with the settings in .env. -e wins over --env-file, so the prod image
 # runs in production even when .env says development.
 docker run -d -p 4000:4000 --env-file .env -e NODE_ENV=production node-express

@@ -6,7 +6,8 @@ RUN corepack enable
 WORKDIR /app
 
 # install deps first so we can cache them
-COPY package*.json pnpm-lock.yaml ./
+# pnpm-workspace.yaml holds the install-script allowlist and the release-age rule
+COPY package*.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
 FROM base AS builder
@@ -33,14 +34,6 @@ COPY --from=builder --chown=express:express /app/package.json /app/package.json
 USER express
 
 EXPOSE 4000
-
-FROM runner AS dev
-
-WORKDIR /app
-
-COPY --from=builder --chown=express:express /app/.env /app/.env
-
-CMD ["node", "./dist/server.mjs"]
 
 FROM runner AS prod
 
