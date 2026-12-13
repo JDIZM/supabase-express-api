@@ -425,7 +425,7 @@ registry.registerPath({
   path: '/workspaces/{id}/owner',
   summary: 'Transfer workspace ownership',
   description:
-    'Make another admin the owner of the workspace, at once (there is no accept step). The caller must be an admin of the workspace and also the owner or a super admin; any other admin gets 403. The new owner must be an active account with an admin membership in this workspace; any other account id gets the same 400. Naming the current owner changes nothing. Afterwards the old owner is a normal admin, who can be demoted or removed, and the new owner cannot be.',
+    'Make another admin the owner of the workspace, at once (there is no accept step). The caller must be an admin of the workspace and also the owner or a super admin; any other admin gets 403. The new owner must be an active account with an admin membership in this workspace; any other account id gets the same 400. Naming the current owner changes nothing (200) while their account is active; a suspended owner gets the same 400. Afterwards the old owner is a normal admin, who can be demoted or removed, and the new owner cannot be.',
   security: [{ bearerAuth: [] }],
   tags: ['Workspaces'],
   request: {

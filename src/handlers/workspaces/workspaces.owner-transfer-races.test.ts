@@ -98,4 +98,51 @@ describe('ownership transfer races', () => {
       expect(row?.role).toBe(transferred.status === 200 ? 'admin' : 'user')
     }
   })
+
+  it('given a super admin waiting on the workspace lock, when their membership is demoted before the lock is released, then 403 and the owner is unchanged', async () => {
+    const owner = await createAccount(ctx.db)
+    const workspaceId = await createWorkspace(ctx.db, owner)
+    const admin = await createAccount(ctx.db)
+    await addMember(ctx.db, workspaceId, admin, 'admin')
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+    const superMembership = await addMember(ctx.db, workspaceId, superAdmin, 'admin')
+    const holder = await ctx.db.$client.connect()
+
+    // isAuthorized sees an admin; the demotion lands while the transfer waits for the lock.
+    let pending
+    try {
+      await holder.query('begin')
+      await holder.query('select 1 from workspaces where uuid = $1 for update', [workspaceId])
+      pending = transfer(workspaceId, superAdmin, admin).then((res) => res)
+      await untilWaitingOnLock()
+      await holder.query(`update workspace_memberships set role = 'user' where uuid = $1`, [
+        superMembership,
+      ])
+      await holder.query('commit')
+    } finally {
+      await holder.query('rollback') // a no-op after the commit; releases the lock after a failure
+      holder.release()
+    }
+    const res = await pending
+
+    expect(res.status).toBe(403)
+    const [row] = await ctx.db.select().from(workspaces).where(eq(workspaces.uuid, workspaceId))
+    expect(row?.accountId).toBe(owner)
+  })
 })
+
+/**
+ * Resolve once a session of this database is blocked on a lock. Poll from the pool, outside the
+ * holder's transaction: pg_stat_activity is read once per transaction, so polls inside it never
+ * see the request arrive.
+ */
+async function untilWaitingOnLock() {
+  // Fails the test rather than hanging it if the request never blocks.
+  for (const deadline = Date.now() + 5000; Date.now() < deadline;) {
+    const { rows } = await ctx.db.$client.query(
+      `select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`
+    )
+    if (rows.length > 0) return
+  }
+  throw new Error('The request never waited on the workspace lock')
+}

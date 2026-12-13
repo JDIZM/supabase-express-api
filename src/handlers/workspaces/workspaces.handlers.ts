@@ -282,7 +282,7 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
   await db.transaction(async (tx) => {
     const locked = await lockWorkspace(tx, workspaceId)
 
-    await assertActsAsOwner(tx, locked.accountId, req.accountId)
+    await assertActsAsOwner(tx, workspaceId, locked.accountId, req.accountId)
 
     // Delete all profiles in the workspace
     await tx.delete(profiles).where(eq(profiles.workspaceId, workspaceId))
@@ -311,7 +311,7 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
  * Requires: Admin role in the workspace, and being the owner or a super admin.
  * The new owner must be an active account with an admin membership in this workspace. Every other
  * account id gets the same 400, so the reply does not say whether an account exists.
- * Naming the current owner changes nothing and returns 200.
+ * Naming the current owner changes nothing (200, while the owner's account is active).
  */
 export const transferWorkspaceOwner = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
@@ -328,7 +328,7 @@ export const transferWorkspaceOwner = asyncHandler(
     const workspace = await db.transaction(async (tx) => {
       const locked = await lockWorkspace(tx, workspaceId)
 
-      await assertActsAsOwner(tx, locked.accountId, req.accountId)
+      await assertActsAsOwner(tx, workspaceId, locked.accountId, req.accountId)
 
       const [target] = await tx
         .select({ accountId: workspaceMemberships.accountId })

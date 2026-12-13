@@ -168,6 +168,27 @@ describe('a caller who may not transfer', () => {
     expect(await ownerOf(f.workspaceId)).toBe(f.owner)
   })
 
+  it('given a super admin whose role here is user, when they transfer to an admin, then 403 and the owner is unchanged', async () => {
+    const f = await ownedWorkspace()
+    const superUser = await createAccount(ctx.db, { isSuperAdmin: true })
+    await addMember(ctx.db, f.workspaceId, superUser, 'user')
+
+    const res = await transfer(f.workspaceId, superUser, f.otherAdmin)
+
+    expect(res.status).toBe(403)
+    expect(await ownerOf(f.workspaceId)).toBe(f.owner)
+  })
+
+  it('given a suspended owner, when they transfer to another admin, then 403 and the owner is unchanged', async () => {
+    const f = await ownedWorkspace()
+    await ctx.db.update(accounts).set({ status: 'suspended' }).where(eq(accounts.uuid, f.owner))
+
+    const res = await transfer(f.workspaceId, f.owner, f.otherAdmin)
+
+    expect(res.status).toBe(403)
+    expect(await ownerOf(f.workspaceId)).toBe(f.owner)
+  })
+
   it('given the owner of another workspace, when they transfer this one to themself, then 403 and the owner is unchanged', async () => {
     const f = await ownedWorkspace()
     const outsider = await createAccount(ctx.db)
