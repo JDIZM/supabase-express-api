@@ -304,3 +304,60 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
 
   res.status(response.code).send(response)
 })
+
+/**
+ * PUT /workspaces/:id/owner
+ * Hand the workspace to another admin, at once (there is no accept step).
+ * Requires: Admin role in the workspace, and being the owner or a super admin.
+ * The new owner must be an active account with an admin membership in this workspace. Every other
+ * account id gets the same 400, so the reply does not say whether an account exists.
+ * Naming the current owner changes nothing and returns 200.
+ */
+export const transferWorkspaceOwner = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    // See fetchWorkspace above: req.workspaceId is the resolved, isAuthorized-verified id.
+    const workspaceId = req.workspaceId
+    const { accountId: newOwnerId } = req.body as { accountId: string }
+
+    if (!workspaceId) {
+      const response = apiResponse.error(HttpErrors.MissingParameter('Workspace ID'))
+      res.status(response.code).send(response)
+      return
+    }
+
+    const workspace = await db.transaction(async (tx) => {
+      const locked = await lockWorkspace(tx, workspaceId)
+
+      await assertActsAsOwner(tx, locked.accountId, req.accountId)
+
+      const [target] = await tx
+        .select({ accountId: workspaceMemberships.accountId })
+        .from(workspaceMemberships)
+        .innerJoin(accounts, eq(accounts.uuid, workspaceMemberships.accountId))
+        .where(
+          and(
+            eq(workspaceMemberships.workspaceId, workspaceId),
+            eq(workspaceMemberships.accountId, newOwnerId),
+            eq(workspaceMemberships.role, 'admin'),
+            eq(accounts.status, 'active')
+          )
+        )
+
+      if (!target) {
+        throw HttpErrors.BadRequest('The new owner must be an active admin of this workspace')
+      }
+
+      const [updated] = await tx
+        .update(workspaces)
+        .set({ accountId: newOwnerId })
+        .where(eq(workspaces.uuid, workspaceId))
+        .returning()
+
+      return updated
+    })
+
+    const response = apiResponse.success(HttpStatusCode.OK, workspace, 'Workspace owner changed')
+
+    res.status(response.code).send(response)
+  }
+)

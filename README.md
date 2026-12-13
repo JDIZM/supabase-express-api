@@ -43,6 +43,7 @@ This template provides a robust foundation for building scalable APIs with:
 - `GET /workspaces/:id` - Get workspace details with members
 - `PATCH /workspaces/:id/profile` - Update your profile in workspace
 - `DELETE /workspaces/:id` - Delete workspace (Admin only, and only the owner or a SuperAdmin who is an admin of the workspace; other admins get 403)
+- `PUT /workspaces/:id/owner` - Make another admin the owner, at once (same callers as delete). Body `{ "accountId" }`: an active account with an admin membership in this workspace
 
 #### Workspace Members
 
@@ -609,10 +610,10 @@ How permissions work.
 A resource will have a permission level for each route method based on users role within the workspace. Workspace permissions can be defined in `./src/helpers/permissions.ts`.
 
 Workspace level permissions:
-Admin: Highest level of access to all resources within the workspace, except that only the workspace owner, or a SuperAdmin who is an admin of the workspace, can delete the workspace. Nobody can demote or remove the owner's membership: the owner stays an admin member until ownership can be transferred, which this API cannot do yet.
+Admin: Highest level of access to all resources within the workspace, except that only the workspace owner, or a SuperAdmin who is an admin of the workspace, can delete the workspace or transfer its ownership. Nobody can demote or remove the owner's membership: the owner stays an admin member until they hand ownership to another admin.
 User: Regular user with limited permissions.
 
-Workspace owner: The owner of a workspace is the account in `workspaces.account_id`, the account that created it. The permission map has no owner level. The handlers enforce ownership: `assertActsAsOwner` guards deleting the workspace, and the owner's membership cannot be demoted or removed. Ownership cannot be transferred.
+Workspace owner: The owner of a workspace is the account in `workspaces.account_id`: the account that created it, or the admin it was last transferred to. The permission map has no owner level. The handlers enforce ownership: `assertActsAsOwner` guards deleting the workspace and transferring it, and the owner's membership cannot be demoted or removed. `PUT /workspaces/:id/owner` moves ownership at once, with no accept step, to an active admin of the workspace. Any other account id gets the same 400. After the transfer the old owner is a normal admin, who can be demoted or removed.
 
 Account level permissions:
 SuperAdmin: Has access to all super only resources.
