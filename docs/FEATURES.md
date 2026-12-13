@@ -93,6 +93,7 @@ This document outlines the implemented features in the Supabase Express API proj
 
 - Account management endpoints
 - Authentication endpoints
+- Profile update endpoint (`PATCH /workspaces/:id/profile`)
 - Workspace management endpoints
 - Membership management endpoints
 

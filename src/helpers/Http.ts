@@ -32,7 +32,6 @@ export const ErrorCode = {
 
   // 403 errors
   FORBIDDEN: 'FORBIDDEN',
-  INSUFFICIENT_PERMISSIONS: 'INSUFFICIENT_PERMISSIONS',
 
   // 404 errors
   NOT_FOUND: 'NOT_FOUND',

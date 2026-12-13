@@ -110,9 +110,9 @@ export const createAccountForUser = asyncHandler(
         return account
       })
       .catch((err) => {
-        // 23505: the email is taken. The unique index decides, so two identical requests at once
-        // cannot both pass a check that comes first.
-        if (err?.cause?.code === '23505') {
+        // 23505 on the email index: the email is taken. The index decides, so two identical
+        // requests at once cannot both pass a check that comes first. Any other 23505 stays a 500.
+        if (err?.cause?.code === '23505' && err.cause.constraint === 'accounts_email_unique') {
           throw HttpErrors.Conflict('An account with this email already exists')
         }
         throw err

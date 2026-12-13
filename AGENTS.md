@@ -59,7 +59,7 @@ UUID PKs, `created_at` timestamps on every table except `workspace_memberships`.
 
 - Supabase JWT (`getClaims()`) verified in `src/middleware/isAuthenticated.ts`
 - `src/middleware/isAuthorized.ts` layers permission checks using the map in `src/helpers/permissions.ts`
-- Levels: account (SuperAdmin) → workspace (Admin/User) → resource (Owner)
+- Levels: account (SuperAdmin) → workspace (Admin/User). Workspace ownership is not in the permission map: the handlers enforce it (`assertActsAsOwner` for delete; the owner's membership cannot be demoted or removed)
 - Workspace context comes from the id in the path (`/workspaces/:id`). The `x-workspace-id` header is optional and must match the path id
 
 ### Request flow

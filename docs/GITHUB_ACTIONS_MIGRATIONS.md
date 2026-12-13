@@ -5,7 +5,7 @@
 > backlog, not as a description of the pipeline.
 >
 > **What exists today:** a `verify-migrations` job in `main.yml`, which runs
-> on pull requests, pushes to `main` and published releases. It spins up a throwaway `postgres:17-alpine` service
+> on pull requests, pushes to `main` and the `released` release event. It spins up a throwaway `postgres:17-alpine` service
 > container and applies every migration to it. That is *verification* — it
 > catches a broken or conflicting migration before anything real is touched
 > — and it needs no secrets, so it works on forks too.
@@ -29,7 +29,7 @@ changes are applied consistently across dev/staging/production.
 ### Existing GitHub Actions Workflows
 
 The project has one workflow, `main.yml`. It runs the tests (Node 22, 24 matrix) and
-`verify-migrations` on pull requests, on pushes to `main` and when a release is published.
+`verify-migrations` on pull requests, on pushes to `main` and on the `released` release event (pre-releases are skipped).
 
 ### Current Database Setup
 

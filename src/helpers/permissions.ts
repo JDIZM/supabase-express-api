@@ -34,7 +34,6 @@ export type Routes = Route[]
 export const ROLES = {
   Admin: 'admin',
   User: 'user',
-  Owner: 'owner',
 } as const
 
 export type Role = (typeof ROLES)[keyof typeof ROLES] | ''

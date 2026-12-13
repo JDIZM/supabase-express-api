@@ -15,10 +15,6 @@ import { db } from '@/services/db/drizzle.ts'
 import { eq } from 'drizzle-orm'
 import type { NextFunction, Request, Response } from 'express'
 
-const ResourceType = {
-  ACCOUNT: 'account',
-} as const
-
 // Matches /workspaces/:id, /workspaces/:id/members, /workspaces/:id/members/:memberId, etc.
 // Used to robustly derive the workspace id carried in the URL for a workspace-scoped route,
 // rather than string-matching req.originalUrl.
@@ -51,26 +47,6 @@ function resolveWorkspaceId(
   }
 
   return { ok: true, workspaceId: pathWorkspaceId || headerWorkspaceId }
-}
-
-export function determineResourceType(
-  route: Route
-): '' | (typeof ResourceType)[keyof typeof ResourceType] {
-  const keys = Object.values(ResourceType)
-  const resourceType = keys.find((key) => route.includes(key))
-  return resourceType ?? ''
-}
-
-/**
- * Check if the user is the owner of a resource.
- */
-const isOwner = async (id: string, resourceId: string, resourceType: string): Promise<boolean> => {
-  switch (resourceType) {
-    case ResourceType.ACCOUNT:
-      return id === resourceId
-    default:
-      return false
-  }
 }
 
 // Marked with markAsAuthorizationGuard so the startup guard (assertAllRoutesHavePermissions) can
@@ -196,28 +172,6 @@ export const isAuthorized = markAsAuthorizationGuard(
       // required" (eg. POST /workspaces, GET /me) — distinct from an absent (undefined) entry.
       if (resourcePermission === '') {
         return next()
-      }
-
-      // An owner has access to all resources they own regardless of the workspace.
-      if (resourcePermission.includes(ROLES.Owner) && accountId) {
-        // Check if the user is the owner of the resource
-        const resourceId = getSingleParam(req.params?.id) || ''
-        const resourceType = determineResourceType(routeKey)
-
-        // Some resources require a db call to check if the user is the owner.
-        const isUserOwner = await isOwner(accountId, resourceId, resourceType)
-
-        logger.debug({ routeKey, accountId, workspaceId, isUserOwner }, 'isAuthorized: Owner')
-
-        if (isUserOwner) {
-          return next()
-        }
-
-        logger.warn(
-          { accountId, resourceId, routeKey, workspaceId },
-          'isAuthorized: Not the owner of the resource'
-        )
-        throw HttpErrors.Forbidden()
       }
 
       // A malformed id would fail inside the membership query, and the error text would reach the

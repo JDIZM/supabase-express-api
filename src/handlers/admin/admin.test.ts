@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { accounts } from '@/schema.ts'
+import { accounts, auditLogs } from '@/schema.ts'
 import { bearer, createAccount, startApp } from '@/test-support/real-app.ts'
 
 let ctx: Awaited<ReturnType<typeof startApp>>
@@ -34,7 +34,7 @@ describe('super-admin routes', () => {
     expect(res.status).toBe(200)
   })
 
-  it('given an email that already has an account, when a super admin creates an account with it, then 409 and still one account', async () => {
+  it('given an email that already has an account, when a super admin creates an account with it, then 409, still one account and no audit row', async () => {
     const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
     const email = 'taken@example.com'
     await createAccount(ctx.db, { email })
@@ -46,6 +46,9 @@ describe('super-admin routes', () => {
 
     expect(res.status).toBe(409)
     expect(await ctx.db.select().from(accounts).where(eq(accounts.email, email))).toHaveLength(1)
+    expect(
+      await ctx.db.select().from(auditLogs).where(eq(auditLogs.actorId, superAdmin))
+    ).toHaveLength(0)
   })
 
   it('given two identical create requests at once, when both reach the database, then one 201 and one 409, never a 500', async () => {

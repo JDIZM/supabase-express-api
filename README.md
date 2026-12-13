@@ -19,7 +19,7 @@ This template provides a robust foundation for building scalable APIs with:
 - 🔐 **Authentication & Authorization** - JWT bearer tokens with Supabase
 - 🏢 **Workspace Management** - Multi-tenant workspace system
 - 👥 **User Management** - Account creation, profiles, and memberships
-- 🛡️ **Role-based Permissions** - SuperAdmin, Admin, User, and Owner roles
+- 🛡️ **Role-based Permissions** - SuperAdmin, Admin and User roles. Workspace ownership is checked in the handlers
 - 📊 **Database Management** - Migrations, seeding, and Drizzle ORM
 - ⚡ **Real-time Development** - Hot reload with tsx and pkgroll
 - 📚 **API Documentation** - Interactive Swagger UI with OpenAPI 3.0 specification
@@ -598,8 +598,7 @@ Workspace level permissions:
 Admin: Highest level of access to all resources within the workspace, except that only the workspace owner, or a SuperAdmin who is an admin of the workspace, can delete the workspace. Nobody can demote or remove the owner's membership: the owner stays an admin member until ownership can be transferred, which this API cannot do yet.
 User: Regular user with limited permissions.
 
-Resource level permissions:
-Owner: Has access to their own resources. The owner of a workspace is the account in `workspaces.account_id`, the account that created it. Ownership cannot be transferred.
+Workspace owner: The owner of a workspace is the account in `workspaces.account_id`, the account that created it. The permission map has no owner level. The handlers enforce ownership: `assertActsAsOwner` guards deleting the workspace, and the owner's membership cannot be demoted or removed. Ownership cannot be transferred.
 
 Account level permissions:
 SuperAdmin: Has access to all super only resources.
@@ -692,7 +691,7 @@ creates an invitation, and the response shape changed.
 Two different jobs, often confused:
 
 **Verification (active).** `verify-migrations` runs on every pull request,
-on pushes to `main` and when a release is published. It applies the full migration chain to a throwaway
+on pushes to `main` and on the `released` release event (a pre-release does not run it). It applies the full migration chain to a throwaway
 `postgres:17-alpine` service container — a fresh database per run, starting
 from empty. It needs no secrets, so it also runs on forks. This is what
 catches a broken or conflicting migration *before* it reaches anything real.
