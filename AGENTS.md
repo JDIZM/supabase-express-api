@@ -53,18 +53,18 @@ pnpm studio           # drizzle-kit studio
 - **workspace_invitations** — the only way in: a person joins by accepting, signed in with the invited email
 - **audit_logs** — event trail. The API only inserts; nothing stops the API's own database role from updating or deleting a row
 
-UUID PKs, `created_at` timestamps on every table.
+UUID PKs, `created_at` timestamps on every table except `workspace_memberships`.
 
 ### Auth & authorization
 
 - Supabase JWT (`getClaims()`) verified in `src/middleware/isAuthenticated.ts`
 - `src/middleware/isAuthorized.ts` layers permission checks using the map in `src/helpers/permissions.ts`
 - Levels: account (SuperAdmin) → workspace (Admin/User) → resource (Owner)
-- Workspace context comes from the `x-workspace-id` header
+- Workspace context comes from the id in the path (`/workspaces/:id`). The `x-workspace-id` header is optional and must match the path id
 
 ### Request flow
 
-1. Rate-limit (`src/middleware/rateLimiter.ts`) — three tiers (standard/strict/auth)
+1. Rate-limit (`src/middleware/rateLimiter.ts`) — three tiers (standard/admin/auth)
 2. `isAuthenticated` — validates JWT, sets `req.accountId`
 3. `validateRequest({ body?, params?, query? })` — Zod validates and overwrites `req.body`
 4. `isAuthorized` — checks route permissions for the user's roles

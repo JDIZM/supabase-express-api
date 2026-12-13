@@ -4,8 +4,8 @@
 > parts of it have since shipped, so read it as design notes plus a
 > backlog, not as a description of the pipeline.
 >
-> **What exists today:** a `verify-migrations` job in both `main.yml` and
-> `pull-request.yml`. It spins up a throwaway `postgres:17-alpine` service
+> **What exists today:** a `verify-migrations` job in `main.yml`, which runs
+> on pull requests, pushes to `main` and published releases. It spins up a throwaway `postgres:17-alpine` service
 > container and applies every migration to it. That is *verification* — it
 > catches a broken or conflicting migration before anything real is touched
 > — and it needs no secrets, so it works on forks too.
@@ -28,11 +28,8 @@ changes are applied consistently across dev/staging/production.
 
 ### Existing GitHub Actions Workflows
 
-The project has three workflows configured:
-
-1. **`pull-request.yml`** - tests on PRs (Node 22, 24 matrix) + `verify-migrations`
-2. **`main.yml`** - tests on main pushes + `verify-migrations`
-3. **`release.yml`** - tests on releases
+The project has one workflow, `main.yml`. It runs the tests (Node 22, 24 matrix) and
+`verify-migrations` on pull requests, on pushes to `main` and when a release is published.
 
 ### Current Database Setup
 
@@ -182,7 +179,7 @@ jobs:
 
 Add migration steps to the deployment workflows you write (none exist today):
 
-#### For `main.yml` (Development Deployment)
+#### Development deployment (push to `main`)
 
 ```yaml
 deploy-dev:
@@ -218,7 +215,7 @@ deploy-dev:
     # ... rest of deployment
 ```
 
-#### For `release.yml` (Production Deployment)
+#### Production deployment (published release)
 
 ```yaml
 deploy-prod:
@@ -434,17 +431,17 @@ If rollback migrations aren't possible:
 
 ### Current Deployment Flow
 
-1. **PR** → `pull-request.yml` (tests + `verify-migrations`)
+1. **PR** → `main.yml` (tests + `verify-migrations`)
 2. **Merge to main** → `main.yml` (tests + `verify-migrations`)
-3. **Release** → `release.yml` (tests only)
+3. **Release** → `main.yml` (tests + `verify-migrations`)
 
 No workflow deploys or migrates a real environment today.
 
 ### Proposed Flow with Migrations
 
-1. **PR** → `pull-request.yml` (tests only)
-2. **Merge to main** → `main.yml` (test + **migrate dev** + deploy dev)
-3. **Release** → `release.yml` (test + **migrate prod** + deploy prod)
+1. **PR** → tests only
+2. **Merge to main** → test + **migrate dev** + deploy dev
+3. **Release** → test + **migrate prod** + deploy prod
 
 ### Manual Migration Flow
 
@@ -511,13 +508,13 @@ After migrations:
 
 ### Phase 2: Integration (Medium Risk)
 
-1. Update main.yml to include dev migrations
+1. Add a dev migration job to `main.yml`, for pushes to `main`
 2. Test automated dev deployments
 3. Monitor and refine process
 
 ### Phase 3: Production (High Risk)
 
-1. Update release.yml to include prod migrations
+1. Add a prod migration job to `main.yml`, for published releases
 2. Plan first production migration carefully
 3. Execute during maintenance window
 4. Monitor post-migration

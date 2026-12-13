@@ -1,5 +1,4 @@
 import { checkMembership } from '@/handlers/memberships/memberships.methods.ts'
-import { getProfileById } from '@/handlers/profiles/profiles.methods.ts'
 import { HttpError, HttpErrors } from '@/helpers/Http.ts'
 import type { Route } from '@/helpers/index.ts'
 import { logger, permissions } from '@/helpers/index.ts'
@@ -18,7 +17,6 @@ import type { NextFunction, Request, Response } from 'express'
 
 const ResourceType = {
   ACCOUNT: 'account',
-  PROFILE: 'profile',
 } as const
 
 // Matches /workspaces/:id, /workspaces/:id/members, /workspaces/:id/members/:memberId, etc.
@@ -70,19 +68,6 @@ const isOwner = async (id: string, resourceId: string, resourceType: string): Pr
   switch (resourceType) {
     case ResourceType.ACCOUNT:
       return id === resourceId
-    // Needs to verify the accountId associated with the profile.
-    case ResourceType.PROFILE: {
-      const [profile] = await getProfileById(resourceId)
-
-      if (profile) {
-        logger.debug({ msg: 'isOwner: profile', id, resourceId, accountId: profile.accountId })
-
-        return profile.accountId === id
-      }
-
-      return false
-    }
-
     default:
       return false
   }
@@ -130,7 +115,7 @@ export const isAuthorized = markAsAuthorizationGuard(
       const resourcePermission = resourcePermissions && resourcePermissions.permissions[routeMethod]
       // Fail closed: a route with no permissions entry defaults to requiring authentication.
       const requiresAuth = resourcePermissions ? resourcePermissions.authenticated : true
-      // A route is genuinely public only if it has an explicit entry saying so (root, login, signup).
+      // A route is genuinely public only if it has an explicit entry saying so (login, signup).
       const isPublicRoute = isExplicitlyPublicRoute(resourcePermissions)
 
       logger.debug(

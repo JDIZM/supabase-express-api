@@ -35,13 +35,6 @@ This template provides a robust foundation for building scalable APIs with:
 
 - `GET /me` - Current user profile and workspaces
 
-#### Account Management (SuperAdmin only)
-
-- `GET /accounts` - List all accounts
-- `POST /accounts` - Create new account
-- `GET /accounts/:id` - Get account details
-- `PATCH /accounts/:id` - Update account
-
 #### Workspace Management
 
 - `GET /workspaces` - List user workspaces
@@ -63,6 +56,7 @@ This template provides a robust foundation for building scalable APIs with:
 #### Admin Routes (SuperAdmin only)
 
 - `GET /admin/accounts` - List all accounts with pagination
+- `POST /admin/accounts` - Create an account (409 when the email is taken)
 - `PUT /admin/accounts/:id/role` - Update SuperAdmin status
 - `PUT /admin/accounts/:id/status` - Update account status
 - `GET /admin/workspaces` - List all workspaces with pagination
@@ -129,7 +123,7 @@ This template provides a robust foundation for building scalable APIs with:
    SUPABASE_PUBLISHABLE_KEY=your-publishable-key
    ```
 
-5. **Initialize database**:
+5. **Initialize database** (start Postgres first, see [Local Development Options](#local-development-options)):
 
    ```bash
    pnpm run migrate
@@ -284,8 +278,8 @@ node --inspect-brk ./node_modules/.bin/tsx src/server.ts
 
 1. **Profile Name Issue**: Set breakpoints at:
 
-   - `workspaces.handlers.ts:17` - Check if profileName is extracted
-   - `workspaces.handlers.ts:39` - See profile creation
+   - `createWorkspace` in `workspaces.handlers.ts` - Check if `profileName` is read from the body
+   - The `createDbProfile` call in the same function - See profile creation
 
 2. **Request Debugging**:
 
@@ -298,9 +292,8 @@ node --inspect-brk ./node_modules/.bin/tsx src/server.ts
 3. **Database Queries**:
 
    ```typescript
-   // Enable query logging
-   const result = await db.select().from(accounts);
-   console.log("SQL:", result.toSQL()); // If using query builder
+   // Print the SQL of a query without running it
+   console.log("SQL:", db.select().from(accounts).toSQL());
    ```
 
 4. **Hot Reload**: Keep debugger attached while making changes - tsx will restart automatically
@@ -345,8 +338,8 @@ Access dashboard at http://localhost:54323
 #### Option 2: Docker PostgreSQL
 
 ```bash
-# Simple setup
-docker compose up -d
+# Simple setup (only the database; the app runs with pnpm dev)
+docker compose up -d db
 
 # Or with custom network
 docker network create mynetwork
@@ -462,23 +455,15 @@ pnpm dev:workspaces --email=bob@techstartup.com
 
 #### JWT Token Testing
 
-Test and generate JWT tokens for API development and debugging:
+Verify and decode JWT tokens for API development and debugging:
 
 ```bash
-# Generate a test token for development (use actual account ID from seeded data)
-pnpm token-test --generate --account-id=<account-uuid> --email=alice@acmecorp.com
-
 # Verify a token with full payload information
 pnpm token-test --token=<jwt-token> --show-payload --check-expiry
-
-# Test if your JWT secret works with a token
-pnpm token-test --token=<jwt-token> --test-secret
 
 # Decode token without verification (debugging)
 pnpm token-test --token=<jwt-token> --decode-only
 ```
-
-**Note**: Use actual account IDs from your seeded database when generating tokens.
 
 Be sure to update the seeds as new migrations are added.
 
@@ -513,6 +498,12 @@ projects that is the safer setting. Locally, set `enabled = false` in the `[api]
 `supabase/config.toml`. (Removing `public` from `schemas` there does not work: `public` is always
 included.) For a hosted project, turn the Data API off in the Supabase dashboard, or stop
 exposing the `public` schema to it.
+
+### Rate limits
+
+Each running copy of the app counts requests in its own memory. With more than one instance, every
+limit is looser (three instances allow about three times as many requests), and a deploy resets the
+counters. A shared store, such as Redis, is the next step once you run more than one instance.
 
 ### Supabase Keys
 
@@ -584,7 +575,7 @@ docker build . --target dev --tag node-express
 docker run -d -p 4000:4000 --env-file .env -e NODE_ENV=production node-express
 
 # view it running on localhost
-curl localhost:4000
+curl localhost:4000/health
 ```
 
 ## Import aliases
@@ -628,32 +619,22 @@ answers requests itself, or a route added after startup.
 
 ### Workspace Authorization Pattern
 
-This API uses a consistent header-based authorization pattern for all workspace-scoped operations.
+This API authorizes workspace operations against the workspace id in the URL path.
 
-#### The `x-workspace-id` Header
+#### The workspace id
 
-All requests that operate within a workspace context **must** include the `x-workspace-id` header, even if the workspace ID is already present in the URL path.
-
-**Why use headers instead of just URL parameters?**
-
-- **Consistency**: Single authorization pattern across all endpoints
-- **Flexibility**: Supports future endpoints that don't naturally include workspace ID in the URL
-- **Security**: Explicit workspace context prevents accidental cross-workspace access
-- **Scalability**: Easy to add additional context headers in the future (e.g., `x-project-id`)
-
-**Example:**
+A workspace route reads the workspace id from the URL path. The `x-workspace-id` header is
+optional. When you send it, it must equal the path id, or the request fails with 400.
 
 ```bash
-# Even though the workspace ID is in the URL, the header is still required
 curl -X GET http://localhost:4000/workspaces/123e4567-e89b-12d3-a456-426614174000/members \
-  -H "Authorization: Bearer your-jwt-token" \
-  -H "x-workspace-id: 123e4567-e89b-12d3-a456-426614174000"
+  -H "Authorization: Bearer your-jwt-token"
 ```
 
 The authorization middleware will:
 
 1. Verify the user is authenticated (via JWT)
-2. Check the user is a member of the specified workspace (via header)
+2. Check the user is a member of the workspace in the path
 3. Validate the user has the required role (User/Admin) for the operation
 
 A role/claim is defined when the account is added to the workspace as a member.
@@ -710,8 +691,8 @@ creates an invitation, and the response shape changed.
 
 Two different jobs, often confused:
 
-**Verification (active).** `verify-migrations` runs on every pull request
-and on pushes to `main`. It applies the full migration chain to a throwaway
+**Verification (active).** `verify-migrations` runs on every pull request,
+on pushes to `main` and when a release is published. It applies the full migration chain to a throwaway
 `postgres:17-alpine` service container — a fresh database per run, starting
 from empty. It needs no secrets, so it also runs on forks. This is what
 catches a broken or conflicting migration *before* it reaches anything real.

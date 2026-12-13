@@ -53,11 +53,6 @@ export const accountUpdateSchema = createUpdateSchema(accounts)
 export type AccountInsertType = InferInsertModel<typeof accounts>
 export type AccountSelectType = InferSelectModel<typeof accounts>
 
-export type AccountWithRelations = AccountSelectType & {
-  workspaces: WorkspaceMembershipSelectType[]
-  profiles: Pick<ProfileSelectType, 'uuid' | 'name' | 'workspaceId'>[]
-}
-
 // Workspaces belong to a user/account, has many profiles.
 export const workspaces = pgTable('workspaces', {
   uuid: uuid('uuid').defaultRandom().primaryKey(),

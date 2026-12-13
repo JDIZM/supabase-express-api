@@ -42,7 +42,6 @@ This document outlines the implemented features in the Supabase Express API proj
 
 - User account creation and management
 - Profile management system
-- Account settings management
 - Super admin capabilities
 
 ### Workspace System
@@ -56,7 +55,6 @@ This document outlines the implemented features in the Supabase Express API proj
 2. Membership System
    - Member invitation handling
    - Role-based membership management
-   - Membership status tracking
 
 ### Permission System
 
@@ -81,7 +79,6 @@ This document outlines the implemented features in the Supabase Express API proj
 - Request validation using Zod
 - Standardised response formatting
 - Error handling and logging
-- API versioning support
 
 ### Monitoring & Logging
 
@@ -96,10 +93,8 @@ This document outlines the implemented features in the Supabase Express API proj
 
 - Account management endpoints
 - Authentication endpoints
-- Profile management endpoints
 - Workspace management endpoints
 - Membership management endpoints
-- Settings management endpoints
 
 ### Database Schema
 
@@ -107,7 +102,6 @@ This document outlines the implemented features in the Supabase Express API proj
 - Profiles table
 - Workspaces table
 - Memberships table
-- Settings table
 
 ### Middleware Pipeline
 

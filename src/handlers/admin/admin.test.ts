@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -39,12 +40,31 @@ describe('super-admin routes', () => {
     await createAccount(ctx.db, { email })
 
     const res = await request(ctx.app)
-      .post('/accounts')
+      .post('/admin/accounts')
       .set('Authorization', bearer(superAdmin))
       .send({ email, fullName: 'Second' })
 
     expect(res.status).toBe(409)
     expect(await ctx.db.select().from(accounts).where(eq(accounts.email, email))).toHaveLength(1)
+  })
+
+  it('given two identical create requests at once, when both reach the database, then one 201 and one 409, never a 500', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+
+    // The race is timing, so one round can miss it. Several rounds make a missing guard show.
+    for (let round = 0; round < 5; round++) {
+      const email = `race-${round}-${randomUUID()}@example.com`
+      const send = () =>
+        request(ctx.app)
+          .post('/admin/accounts')
+          .set('Authorization', bearer(superAdmin))
+          .send({ email, fullName: 'Racer' })
+
+      const statuses = (await Promise.all([send(), send()])).map((res) => res.status).sort()
+
+      expect(statuses).toEqual([201, 409])
+      expect(await ctx.db.select().from(accounts).where(eq(accounts.email, email))).toHaveLength(1)
+    }
   })
 
   it('given a normal user, when listing all accounts, then 403 and no data', async () => {
