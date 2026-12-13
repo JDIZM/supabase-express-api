@@ -185,6 +185,18 @@ describe('a super admin who is an admin of the workspace', () => {
     expect((await rowsOf(f.workspaceId)).workspace).toEqual([])
   })
 
+  it('given a super admin whose role here is user, when deleting the workspace, then 403 and no row changes', async () => {
+    const f = await ownedWorkspace()
+    const superUser = await createAccount(ctx.db, { isSuperAdmin: true })
+    await addMember(ctx.db, f.workspaceId, superUser, 'user')
+    const before = await rowsOf(f.workspaceId)
+
+    const res = await deleteWorkspace(f.workspaceId, superUser)
+
+    expect(res.status).toBe(403)
+    expect(await rowsOf(f.workspaceId)).toEqual(before)
+  })
+
   it('given a super admin, when demoting the owner, then 403 and no row changes', async () => {
     const f = await ownedWorkspace()
     const before = await rowsOf(f.workspaceId)

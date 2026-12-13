@@ -10,6 +10,7 @@ import {
   MemberRoleUpdateSchema,
   RefreshRequestSchema,
   SignupRequestSchema,
+  WorkspaceOwnerUpdateSchema,
 } from '@/docs/openapi-schemas.ts'
 import { permissions } from '@/helpers/index.ts'
 import { refreshSession, signInWithPassword, signUp } from '@/handlers/auth/auth.handlers.ts'
@@ -27,6 +28,7 @@ import {
   fetchWorkspacesByAccountId,
   updateWorkspaceProfile,
   deleteWorkspace,
+  transferWorkspaceOwner,
 } from '@/handlers/workspaces/workspaces.handlers.ts'
 import {
   getWorkspaceMembers,
@@ -117,6 +119,14 @@ export function routes(app: Application): void {
     checkAccountStatus,
     isAuthorized,
     deleteWorkspace
+  )
+  app.put(
+    API_ROUTES.workspaceOwner,
+    isAuthenticated,
+    checkAccountStatus,
+    isAuthorized,
+    validateRequest({ body: WorkspaceOwnerUpdateSchema }),
+    transferWorkspaceOwner
   )
 
   // Member management routes - all require active account status

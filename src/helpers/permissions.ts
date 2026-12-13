@@ -9,6 +9,7 @@ export const API_ROUTES = {
   // profileById: "/profiles/:id", // Removed - access through workspace context
   workspaces: '/workspaces',
   workspaceById: '/workspaces/:id',
+  workspaceOwner: '/workspaces/:id/owner',
   workspaceProfile: '/workspaces/:id/profile',
   workspaceMembers: '/workspaces/:id/members',
   workspaceMemberRole: '/workspaces/:id/members/:memberId/role',
@@ -82,6 +83,12 @@ permissions.set(API_ROUTES.workspaces, {
 
 permissions.set(API_ROUTES.workspaceById, {
   permissions: { GET: ROLES.User, DELETE: ROLES.Admin },
+  authenticated: true,
+})
+
+// The handler also requires the owner or a super admin (assertActsAsOwner).
+permissions.set(API_ROUTES.workspaceOwner, {
+  permissions: { PUT: ROLES.Admin },
   authenticated: true,
 })
 

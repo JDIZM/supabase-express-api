@@ -211,6 +211,12 @@ export const MemberRoleUpdateSchema = z
   })
   .openapi('MemberRoleUpdate')
 
+export const WorkspaceOwnerUpdateSchema = z
+  .object({
+    accountId: z.uuid().describe('The account of an active admin of this workspace'),
+  })
+  .openapi('WorkspaceOwnerUpdate')
+
 export const AdminRoleUpdateSchema = z
   .object({
     isSuperAdmin: z.boolean().describe('Whether the account should be a SuperAdmin'),

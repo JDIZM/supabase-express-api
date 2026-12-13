@@ -2,13 +2,14 @@ import { HttpErrors } from '@/helpers/Http.ts'
 import { logger } from '@/helpers/index.ts'
 import {
   accounts,
+  workspaceMemberships,
   workspaces,
   type WorkspaceInsertType,
   type WorkspaceSelectType,
 } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { type DbTransaction } from '@/types/database.ts'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 
 export const createDbWorkspace = async (
   workspace: WorkspaceInsertType,
@@ -55,11 +56,13 @@ export async function lockWorkspace(
 }
 
 /**
- * Only the owner (the account in workspaces.account_id) or a super admin passes. Admin role alone
- * is not enough. Call it inside the transaction that holds the workspace lock.
+ * Only the owner (the account in workspaces.account_id) or a super admin who is an admin of the
+ * workspace passes. Admin role alone is not enough. Call it inside the transaction that holds the
+ * workspace lock: isAuthorized read the role before the lock, and it can change while we wait.
  */
 export async function assertActsAsOwner(
   tx: DbTransaction,
+  workspaceId: string,
   ownerId: string | undefined,
   accountId: string | undefined
 ): Promise<void> {
@@ -69,6 +72,14 @@ export async function assertActsAsOwner(
     const [account] = await tx
       .select({ isSuperAdmin: accounts.isSuperAdmin })
       .from(accounts)
+      .innerJoin(
+        workspaceMemberships,
+        and(
+          eq(workspaceMemberships.accountId, accounts.uuid),
+          eq(workspaceMemberships.workspaceId, workspaceId),
+          eq(workspaceMemberships.role, 'admin')
+        )
+      )
       .where(eq(accounts.uuid, accountId))
 
     if (account?.isSuperAdmin) return
