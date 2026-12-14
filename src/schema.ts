@@ -27,17 +27,21 @@ export const AccountStatus = {
 
 export type AccountStatusType = (typeof AccountStatus)[keyof typeof AccountStatus]
 
-export const accounts = pgTable('accounts', {
-  uuid: uuid('uuid').defaultRandom().primaryKey(),
-  fullName: text('full_name').notNull(),
-  phone: varchar('phone', { length: 256 }),
-  createdAt: timestamp('created_at', { precision: 6, withTimezone: true }).defaultNow(),
-  email: text('email').unique().notNull(),
-  isSuperAdmin: boolean('is_super_admin').default(false),
-  status: text('status', { enum: ['active', 'inactive', 'suspended'] })
-    .default('active')
-    .notNull(),
-}).enableRLS()
+export const accounts = pgTable(
+  'accounts',
+  {
+    uuid: uuid('uuid').defaultRandom().primaryKey(),
+    fullName: text('full_name').notNull(),
+    phone: varchar('phone', { length: 256 }),
+    createdAt: timestamp('created_at', { precision: 6, withTimezone: true }).defaultNow(),
+    email: text('email').notNull(), // stored in lower case; unique regardless of case
+    isSuperAdmin: boolean('is_super_admin').default(false),
+    status: text('status', { enum: ['active', 'inactive', 'suspended'] })
+      .default('active')
+      .notNull(),
+  },
+  (table) => [uniqueIndex('accounts_email_lower_unique').on(sql`lower(${table.email})`)]
+).enableRLS()
 
 export const accountRelations = relations(accounts, ({ many }) => ({
   workspaces: many(workspaceMemberships),
@@ -59,7 +63,10 @@ export const workspaces = pgTable('workspaces', {
   name: text('name').notNull(),
   description: text('description'),
   createdAt: timestamp('created_at', { precision: 6, withTimezone: true }).defaultNow(),
-  accountId: uuid('account_id').notNull(),
+  // RESTRICT: an owner cannot be deleted while they own a workspace.
+  accountId: uuid('account_id')
+    .notNull()
+    .references(() => accounts.uuid, { onDelete: 'restrict' }),
 }).enableRLS()
 
 export const workspaceRelations = relations(workspaces, ({ one, many }) => ({
@@ -83,8 +90,12 @@ export const profiles = pgTable(
     uuid: uuid('uuid').defaultRandom().primaryKey(),
     name: text('name').notNull(),
     createdAt: timestamp('created_at', { precision: 6, withTimezone: true }).defaultNow(),
-    workspaceId: uuid('workspace_id').notNull(),
-    accountId: uuid('account_id').notNull().default('00000000-0000-0000-0000-000000000000'),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.uuid, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => accounts.uuid, { onDelete: 'cascade' }),
   },
   (table) => [
     unique('unique_account_workspace').on(table.accountId, table.workspaceId),
@@ -115,8 +126,12 @@ export const workspaceMemberships = pgTable(
   'workspace_memberships',
   {
     uuid: uuid('uuid').defaultRandom().primaryKey(),
-    workspaceId: uuid('workspace_id').notNull(),
-    accountId: uuid('account_id').notNull(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.uuid, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => accounts.uuid, { onDelete: 'cascade' }),
     role: text('role', { enum: ['admin', 'user'] }).notNull(),
   },
   (table) => [
@@ -148,14 +163,18 @@ export const workspaceInvitations = pgTable(
   'workspace_invitations',
   {
     uuid: uuid('uuid').defaultRandom().primaryKey(),
-    workspaceId: uuid('workspace_id').notNull(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.uuid, { onDelete: 'cascade' }),
     email: text('email').notNull(), // stored in lower case
     role: text('role', { enum: ['admin', 'user'] }).notNull(),
     tokenHash: text('token_hash').notNull().unique(), // SHA-256 of the token; the token itself is never stored
     status: text('status', { enum: ['pending', 'accepted', 'cancelled', 'expired'] })
       .default('pending')
       .notNull(),
-    createdBy: uuid('created_by').notNull(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => accounts.uuid, { onDelete: 'cascade' }),
     createdAt: timestamp('created_at', { precision: 6, withTimezone: true }).defaultNow(),
     expiresAt: timestamp('expires_at', { precision: 6, withTimezone: true }).notNull(),
   },
@@ -168,7 +187,8 @@ export const workspaceInvitations = pgTable(
 
 export const workspaceInvitationSelectSchema = createSelectSchema(workspaceInvitations)
 
-// Audit Log table for tracking admin operations and sensitive actions
+// Audit Log table for tracking admin operations and sensitive actions.
+// No foreign keys on purpose: the log must outlive the rows it describes.
 export const auditLogs = pgTable(
   'audit_logs',
   {

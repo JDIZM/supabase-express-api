@@ -58,7 +58,7 @@ This template provides a robust foundation for building scalable APIs with:
 #### Admin Routes (SuperAdmin only)
 
 - `GET /admin/accounts` - List all accounts with pagination
-- `POST /admin/accounts` - Create an account (409 when the email is taken)
+- `POST /admin/accounts` - Create an account (the email is stored in lower case; 409 when it is taken, in any case)
 - `PUT /admin/accounts/:id/role` - Update SuperAdmin status
 - `PUT /admin/accounts/:id/status` - Update account status
 - `GET /admin/workspaces` - List all workspaces with pagination
@@ -359,6 +359,23 @@ When running migrations for the first time on a new database:
 ```bash
 pnpm run migrate
 ```
+
+The foreign-key migration (`0008`) stops with an error, and deletes nothing, if a workspace has no
+owner account or two accounts share an email when case is ignored. Fix those rows, then run it
+again. It does delete memberships, profiles and invitations that point at a deleted workspace or account.
+
+It also changes every stored account email to lower case.
+
+When the migration stops, `pnpm migrate` only shows exit code 1. drizzle-kit does not print the
+reason. To find the rows, run these two checks by hand:
+
+```sql
+select uuid from workspaces w where not exists (select 1 from accounts a where a.uuid = w.account_id);
+select lower(email) from accounts group by 1 having count(*) > 1;
+```
+
+The first lists workspaces with no owner account. The second lists emails shared by more than one
+account when case is ignored.
 
 #### Schema Changes
 

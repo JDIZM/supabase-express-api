@@ -69,14 +69,22 @@ vi.mock('@/services/supabase.ts', async () => {
                   data: { user: null, session: null },
                   error: new Error('Invalid Refresh Token: Refresh Token Not Found'),
                 },
-        signUp: async () => ({ data: {}, error: new Error('stubbed') }),
+        // A test sets the reply with supabaseStub.signUp.mockResolvedValueOnce(...).
+        signUp: (args: unknown) => supabaseStub.signUp(args),
       },
     }),
-    getSupabaseAdmin: () => {
-      throw new Error('getSupabaseAdmin is not available in tests')
-    },
+    // Signup deletes a new Supabase user when its accounts insert fails: read deleteUser's calls.
+    getSupabaseAdmin: () => ({ auth: { admin: { deleteUser: supabaseStub.deleteUser } } }),
   }
 })
+
+export const supabaseStub = {
+  signUp: vi.fn(async (_args: unknown): Promise<unknown> => ({
+    data: {},
+    error: new Error('stubbed'),
+  })),
+  deleteUser: vi.fn(async (_id: string) => ({ error: null })),
+}
 
 export const REJECTED_TOKEN = 'rejected-token'
 export const CORRECT_PASSWORD = 'correct-password'

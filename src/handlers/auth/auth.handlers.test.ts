@@ -115,7 +115,7 @@ it('given email confirmation is on, when a registered email signs up, then the r
   // An insert for the placeholder would hit the registered email's row.
   createDbAccount.mockRejectedValueOnce(
     Object.assign(new Error('Failed query'), {
-      cause: { code: '23505', constraint: 'accounts_email_unique' },
+      cause: { code: '23505', constraint: 'accounts_email_lower_unique' },
     })
   )
 
@@ -157,7 +157,7 @@ it('given email confirmation is on and an admin already made an accounts row for
   } as never)
   createDbAccount.mockRejectedValueOnce(
     Object.assign(new Error('Failed query'), {
-      cause: { code: '23505', constraint: 'accounts_email_unique' },
+      cause: { code: '23505', constraint: 'accounts_email_lower_unique' },
     })
   )
   captureException.mockClear()
@@ -205,7 +205,7 @@ it('given email confirmation is off and another accounts row holds the email, wh
   const { app, users, createDbAccount } = await buildSignupApp()
   createDbAccount.mockRejectedValueOnce(
     Object.assign(new Error('Failed query'), {
-      cause: { code: '23505', constraint: 'accounts_email_unique' },
+      cause: { code: '23505', constraint: 'accounts_email_lower_unique' },
     })
   )
 
@@ -217,7 +217,7 @@ it('given email confirmation is off and another accounts row holds the email, wh
 it('given email confirmation is off and another accounts row holds the email, when the same email signs up again, then the reply is still 500', async () => {
   const { app, createDbAccount } = await buildSignupApp()
   const emailTaken = Object.assign(new Error('Failed query'), {
-    cause: { code: '23505', constraint: 'accounts_email_unique' },
+    cause: { code: '23505', constraint: 'accounts_email_lower_unique' },
   })
   createDbAccount.mockRejectedValueOnce(emailTaken).mockRejectedValueOnce(emailTaken)
   await request(app).post('/signup').send(signupBody)

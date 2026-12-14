@@ -114,7 +114,7 @@ export const createAccountForUser = asyncHandler(
         const [account] = await tx
           .insert(accounts)
           .values({
-            email,
+            email: email.toLowerCase(),
             fullName,
             phone,
             isSuperAdmin: isSuperAdmin || false,
@@ -148,9 +148,13 @@ export const createAccountForUser = asyncHandler(
         return account
       })
       .catch((err) => {
-        // 23505 on the email index: the email is taken. The index decides, so two identical
-        // requests at once cannot both pass a check that comes first. Any other 23505 stays a 500.
-        if (err?.cause?.code === '23505' && err.cause.constraint === 'accounts_email_unique') {
+        // 23505 on the email index: the email is taken, in any case. The index decides, so two
+        // identical requests at once cannot both pass a check that comes first. Any other 23505
+        // stays a 500.
+        if (
+          err?.cause?.code === '23505' &&
+          err.cause.constraint === 'accounts_email_lower_unique'
+        ) {
           throw HttpErrors.Conflict('An account with this email already exists')
         }
         throw err

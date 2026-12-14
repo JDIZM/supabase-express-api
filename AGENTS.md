@@ -55,6 +55,11 @@ pnpm studio           # drizzle-kit studio
 
 UUID PKs, `created_at` timestamps on every table except `workspace_memberships`.
 
+Foreign keys: deleting an account or workspace cascades to its memberships, profiles and
+invitations, but an account that owns a workspace cannot be deleted (RESTRICT). `audit_logs` has
+none on purpose. Account emails are stored in lower case and are unique regardless of case (index
+`accounts_email_lower_unique`); compare with `lower(accounts.email)`.
+
 ### Auth & authorization
 
 - Supabase JWT (`getClaims()`) verified in `src/middleware/isAuthenticated.ts`
