@@ -171,20 +171,22 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
       .where(eq(workspaceMemberships.uuid, memberId))
       .returning()
 
-    await createAuditLog(
-      {
-        action: AUDIT_ACTIONS.MEMBER_ROLE_UPDATED,
-        entityType: ENTITY_TYPES.MEMBERSHIP,
-        entityId: memberId,
-        actorId: req.accountId!,
-        targetId: membership.accountId,
-        workspaceId,
-        details: { oldRole: membership.role, newRole: role },
-      },
-      req,
-      undefined,
-      tx
-    )
+    if (membership.role !== role) {
+      await createAuditLog(
+        {
+          action: AUDIT_ACTIONS.MEMBER_ROLE_UPDATED,
+          entityType: ENTITY_TYPES.MEMBERSHIP,
+          entityId: memberId,
+          actorId: req.accountId!,
+          targetId: membership.accountId,
+          workspaceId,
+          details: { oldRole: membership.role, newRole: role },
+        },
+        req,
+        undefined,
+        tx
+      )
+    }
 
     return updated
   })

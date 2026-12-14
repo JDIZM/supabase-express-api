@@ -86,10 +86,11 @@ describe('workspace changes are audited', () => {
   it('given the current owner is named, when the transfer changes nothing, then no row is written', async () => {
     const { owner, workspaceId } = await setup()
 
-    await request(ctx.app)
+    const res = await request(ctx.app)
       .put(`/workspaces/${workspaceId}/owner`)
       .set('Authorization', bearer(owner))
       .send({ accountId: owner })
+    expect(res.status).toBe(200)
 
     expect(await rowsOf(workspaceId, 'workspace_owner_transferred')).toEqual([])
   })
@@ -112,6 +113,18 @@ describe('member changes are audited', () => {
       entityId: memberId,
       details: { oldRole: 'user', newRole: 'admin' },
     })
+  })
+
+  it('given a member, when an admin sets the role they already have, then 200 and no member_role_updated row', async () => {
+    const { owner, memberId, workspaceId } = await setup()
+
+    const res = await request(ctx.app)
+      .put(`/workspaces/${workspaceId}/members/${memberId}/role`)
+      .set('Authorization', bearer(owner))
+      .send({ role: 'user' })
+    expect(res.status).toBe(200)
+
+    expect(await rowsOf(workspaceId, 'member_role_updated')).toEqual([])
   })
 
   it('given a member, when an admin removes them, then member_removed names the admin and the member', async () => {
@@ -217,8 +230,9 @@ describe('invitation changes are audited', () => {
     expect(row).toMatchObject({
       actorId: invitee,
       targetId: invitee,
-      entityId: id,
-      details: { role: 'user', invitedBy: owner },
+      entityType: 'membership',
+      details: { role: 'user', invitedBy: owner, invitationId: id },
     })
+    expect(row!.entityId).not.toBe(id)
   })
 })

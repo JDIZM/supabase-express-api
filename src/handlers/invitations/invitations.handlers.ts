@@ -322,12 +322,16 @@ export const acceptInvitation = asyncHandler(async (req: Request, res: Response)
     await createAuditLog(
       {
         action: AUDIT_ACTIONS.MEMBER_ADDED,
-        entityType: ENTITY_TYPES.INVITATION,
-        entityId: invitation.uuid,
+        entityType: ENTITY_TYPES.MEMBERSHIP,
+        entityId: membership.uuid!,
         actorId: accountId,
         targetId: accountId,
         workspaceId: invitation.workspaceId,
-        details: { role: invitation.role, invitedBy: invitation.createdBy },
+        details: {
+          role: invitation.role,
+          invitedBy: invitation.createdBy,
+          invitationId: invitation.uuid,
+        },
       },
       req,
       undefined,
