@@ -4,12 +4,12 @@ import { isAuthorized } from '@/middleware/isAuthorized.ts'
 import { adminRateLimit } from '@/middleware/rateLimiter.ts'
 import { checkAccountStatus } from '@/middleware/checkAccountStatus.ts'
 import { validateRequest } from '@/middleware/validateRequest.ts'
+import { AccountCreateSchema } from '@/docs/openapi-schemas.ts'
 import {
   accountParams,
   accountRoleBody,
   accountStatusBody,
   accountsQuery,
-  createAccountBody,
   membershipsQuery,
   workspacesQuery,
   listAllAccounts,
@@ -46,7 +46,7 @@ export function adminRoutes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
-    validateRequest({ body: createAccountBody }),
+    validateRequest({ body: AccountCreateSchema }),
     createAccountForUser
   )
   app.put(
