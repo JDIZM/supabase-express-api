@@ -192,4 +192,5 @@ registry.registerPath({
 - **CI/CD**: Validate OpenAPI spec in build pipeline
 - **Documentation**: Auto-generate API docs from schemas
 - **Testing**: Use schemas for request/response validation
+- **Drift test**: `src/docs/openapi.test.ts` fails when a route is missing from the spec, the spec lists a route nothing serves, or a reply no longer parses with its registered schema. Add a route there when you add one.
 - **Monitoring**: Track schema compliance in production
