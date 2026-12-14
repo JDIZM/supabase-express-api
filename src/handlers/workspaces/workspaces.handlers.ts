@@ -6,7 +6,6 @@ import {
   profileInsertSchema,
   profiles,
   workspaceInsertSchema,
-  workspaceInvitations,
   workspaceMemberships,
   workspaces,
 } from '@/schema.ts'
@@ -283,14 +282,6 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
     const locked = await lockWorkspace(tx, workspaceId)
 
     await assertActsAsOwner(tx, workspaceId, locked.accountId, req.accountId)
-
-    // Delete all profiles in the workspace
-    await tx.delete(profiles).where(eq(profiles.workspaceId, workspaceId))
-
-    // Delete all memberships
-    await tx.delete(workspaceMemberships).where(eq(workspaceMemberships.workspaceId, workspaceId))
-
-    await tx.delete(workspaceInvitations).where(eq(workspaceInvitations.workspaceId, workspaceId))
 
     // Delete the workspace
     await tx.delete(workspaces).where(eq(workspaces.uuid, workspaceId))
