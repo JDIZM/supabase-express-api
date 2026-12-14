@@ -51,19 +51,16 @@ describe('super-admin routes', () => {
     ).toHaveLength(0)
   })
 
-  it('given an account in lower case, when a super admin creates one with the same email in mixed case, then 409, still one account and no audit row', async () => {
+  it('given an old account stored in mixed case, when a super admin creates one with the same email in lower case, then 409, still one account and no audit row', async () => {
     const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
-    await createAccount(ctx.db, { email: 'alice@example.com' })
+    await ctx.db.insert(accounts).values({ fullName: 'Alice', email: 'Alice@Example.com' })
 
     const res = await request(ctx.app)
       .post('/admin/accounts')
       .set('Authorization', bearer(superAdmin))
-      .send({ email: 'Alice@Example.com', fullName: 'Second Alice' })
+      .send({ email: 'alice@example.com', fullName: 'Second Alice' })
 
     expect(res.status).toBe(409)
-    expect(await ctx.db.select({ email: accounts.email }).from(accounts)).not.toContainEqual({
-      email: 'Alice@Example.com',
-    })
     expect(
       await ctx.db
         .select()

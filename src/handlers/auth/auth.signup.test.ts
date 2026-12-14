@@ -75,3 +75,19 @@ it('given another account has this email in another case, when a new Supabase us
   expect(await ctx.db.select().from(accounts).where(eq(accounts.uuid, newId))).toHaveLength(0)
   expect(supabaseStub.deleteUser).toHaveBeenCalledExactlyOnceWith(newId)
 })
+
+it('given a new Supabase user, when they sign up with a mixed-case email, then the account is stored in lower case', async () => {
+  const newId = randomUUID()
+  supabaseStub.signUp.mockResolvedValueOnce({
+    data: { user: { id: newId, email: 'Dana@Example.com', identities }, session: null },
+    error: null,
+  })
+
+  const res = await request(ctx.app)
+    .post('/signup')
+    .send({ email: 'Dana@Example.com', password: 'password123!', fullName: 'Dana' })
+
+  expect(res.status).toBe(200)
+  const rows = await ctx.db.select().from(accounts).where(eq(accounts.uuid, newId))
+  expect(rows.map((r) => r.email)).toEqual(['dana@example.com'])
+})
