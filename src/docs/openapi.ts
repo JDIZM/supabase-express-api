@@ -78,11 +78,6 @@ registry.register('Pagination', PaginationSchema)
 registry.register('AuditLogStats', AuditLogStatsSchema)
 registry.register('Health', HealthSchema)
 
-// Register parameter schemas
-registry.register('UuidParamOnly', UuidParamOnlySchema)
-registry.register('WorkspaceHeader', WorkspaceHeaderSchema)
-registry.register('UuidParamsWithMember', UuidParamsWithMemberSchema)
-
 // Register request schemas
 registry.register('LoginRequest', LoginRequestSchema)
 registry.register('RefreshRequest', RefreshRequestSchema)
@@ -105,12 +100,6 @@ registry.register('WorkspaceWithMembersData', WorkspaceWithMembersDataSchema)
 registry.register('WorkspaceMembersData', WorkspaceMembersDataSchema)
 registry.register('CreateWorkspaceData', CreateWorkspaceDataSchema)
 registry.register('UserProfileData', UserProfileDataSchema)
-
-// Register query schemas
-registry.register('AdminPaginationQuery', AdminPaginationQuerySchema)
-registry.register('AdminMembershipQuery', AdminMembershipQuerySchema)
-registry.register('AuditLogQuery', AuditLogQuerySchema)
-registry.register('AuditLogStatsQuery', AuditLogStatsQuerySchema)
 
 // Register simple reference schemas
 registry.register('SimpleAccount', SimpleAccountSchema)
@@ -149,7 +138,8 @@ const sharedError = (name: string, description: string) =>
 sharedError(
   'BadRequest',
   'The body, path parameters or query failed validation, or x-workspace-id differs from the ' +
-    'workspace id in the path. The reply never echoes the input.'
+    'workspace id in the path. The reply never echoes the input. On /workspaces/{id} routes a ' +
+    'malformed workspace id gets 403 from authorization, not 400.'
 )
 sharedError('Unauthorized', 'No token, an invalid or expired token, or no account for the token')
 sharedError(
