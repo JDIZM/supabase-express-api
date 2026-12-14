@@ -124,6 +124,12 @@ const configSchema = z.object({
     .transform(Number)
     .refine((hops) => hops <= 10, 'TRUST_PROXY must be at most 10 proxies')
     .default(0),
+  // Share of requests that Sentry traces and profiles. 1 costs money at any real load.
+  sentrySampleRate: z.coerce
+    .number()
+    .min(0, 'SENTRY_SAMPLE_RATE must be between 0 and 1')
+    .max(1, 'SENTRY_SAMPLE_RATE must be between 0 and 1')
+    .default(0.1),
 })
 
 export const parseConfig = () => {
@@ -143,6 +149,7 @@ export const parseConfig = () => {
     logSql: process.env.LOG_SQL || undefined,
     logLevel: process.env.LOG_LEVEL || undefined,
     trustProxy: process.env.TRUST_PROXY || undefined,
+    sentrySampleRate: process.env.SENTRY_SAMPLE_RATE || undefined,
   }
 
   const result = configSchema.safeParse(rawConfig)

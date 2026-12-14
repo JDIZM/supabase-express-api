@@ -21,7 +21,7 @@ export async function createMembership(
     throw new Error('Invalid role')
   }
 
-  logger.info(
+  logger.debug(
     `Creating membership for account: ${accountId} in workspace: ${workspaceId} as role: ${role}`
   )
 
@@ -39,7 +39,7 @@ export async function createMembership(
     throw new Error('Unable to create membership')
   }
 
-  logger.info({
+  logger.debug({
     msg: `Created membership for account: ${accountId} in workspace: ${workspaceId} as role: ${role}`,
   })
 
@@ -53,7 +53,7 @@ export async function checkMembership(
   accountId: string,
   workspaceId: string
 ): Promise<[boolean, string]> {
-  logger.info(`Checking membership for account: ${accountId} in workspace: ${workspaceId}`)
+  logger.debug(`Checking membership for account: ${accountId} in workspace: ${workspaceId}`)
 
   if (!accountId || !workspaceId) {
     return [false, '']
@@ -72,7 +72,7 @@ export async function checkMembership(
 
   const isMember = (result?.accountId === accountId && result?.workspaceId === workspaceId) || false
 
-  logger.info(
+  logger.debug(
     `Checked membership for ${accountId} in ${workspaceId}. User is [${isMember}, ${result?.role ?? ''}]`
   )
 

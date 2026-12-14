@@ -92,30 +92,24 @@ export async function createAuditLog(
  * Predefined audit actions for consistency
  */
 export const AUDIT_ACTIONS = {
-  // Account actions
+  // Account actions (super admin)
   ACCOUNT_CREATED: 'account_created',
   ACCOUNT_STATUS_UPDATED: 'account_status_updated',
   ACCOUNT_ROLE_UPDATED: 'account_role_updated',
-  ACCOUNT_UPDATED: 'account_updated',
 
   // Workspace actions
   WORKSPACE_CREATED: 'workspace_created',
-  WORKSPACE_UPDATED: 'workspace_updated',
   WORKSPACE_DELETED: 'workspace_deleted',
+  WORKSPACE_OWNER_TRANSFERRED: 'workspace_owner_transferred',
 
   // Membership actions
   MEMBER_ADDED: 'member_added',
   MEMBER_REMOVED: 'member_removed',
   MEMBER_ROLE_UPDATED: 'member_role_updated',
 
-  // Authentication actions
-  LOGIN_SUCCESS: 'login_success',
-  LOGIN_FAILED: 'login_failed',
-  SIGNUP_SUCCESS: 'signup_success',
-
-  // Admin actions
-  ADMIN_ACCESS: 'admin_access',
-  BULK_OPERATION: 'bulk_operation',
+  // Invitation actions
+  INVITATION_CREATED: 'invitation_created',
+  INVITATION_CANCELLED: 'invitation_cancelled',
 } as const
 
 /**
@@ -125,8 +119,7 @@ export const ENTITY_TYPES = {
   ACCOUNT: 'account',
   WORKSPACE: 'workspace',
   MEMBERSHIP: 'membership',
-  PROFILE: 'profile',
-  AUDIT_LOG: 'audit_log',
+  INVITATION: 'invitation',
 } as const
 
 /**

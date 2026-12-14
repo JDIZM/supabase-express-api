@@ -7,6 +7,7 @@ import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { asyncHandler, getSingleParam } from '@/helpers/request.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { accounts, uuidSchema, workspaceInvitations, workspaceMemberships } from '@/schema.ts'
+import { AUDIT_ACTIONS, ENTITY_TYPES, createAuditLog } from '@/services/auditLog.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { and, asc, eq, gt, lte, sql } from 'drizzle-orm'
 import type { Request, Response } from 'express'
@@ -97,6 +98,22 @@ export const createInvitation = asyncHandler(async (req: Request, res: Response)
       .onConflictDoNothing()
       .returning(invitationColumns)
 
+    if (created) {
+      await createAuditLog(
+        {
+          action: AUDIT_ACTIONS.INVITATION_CREATED,
+          entityType: ENTITY_TYPES.INVITATION,
+          entityId: created.uuid,
+          actorId: accountId,
+          workspaceId,
+          details: { email: created.email, role: created.role },
+        },
+        req,
+        undefined,
+        tx
+      )
+    }
+
     return created
   })
 
@@ -149,29 +166,47 @@ export const listInvitations = asyncHandler(async (req: Request, res: Response):
  * Requires: Admin role in the workspace
  */
 export const cancelInvitation = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const { workspaceId } = req
+  const { workspaceId, accountId } = req
   const invitationId = getSingleParam(req.params.invitationId)
 
-  if (!workspaceId) {
+  if (!workspaceId || !accountId) {
     throw HttpErrors.MissingParameter('Workspace ID')
   }
 
-  // The workspace id in the filter is what stops an admin of one workspace cancelling another's.
-  const [cancelled] = await db
-    .update(workspaceInvitations)
-    .set({ status: 'cancelled' })
-    .where(
-      and(
-        eq(workspaceInvitations.uuid, invitationId),
-        eq(workspaceInvitations.workspaceId, workspaceId),
-        eq(workspaceInvitations.status, 'pending')
+  const cancelled = await db.transaction(async (tx) => {
+    // The workspace id in the filter is what stops an admin of one workspace cancelling another's.
+    const [row] = await tx
+      .update(workspaceInvitations)
+      .set({ status: 'cancelled' })
+      .where(
+        and(
+          eq(workspaceInvitations.uuid, invitationId),
+          eq(workspaceInvitations.workspaceId, workspaceId),
+          eq(workspaceInvitations.status, 'pending')
+        )
       )
-    )
-    .returning(invitationColumns)
+      .returning(invitationColumns)
 
-  if (!cancelled) {
-    throw HttpErrors.NotFound('Invitation')
-  }
+    if (!row) {
+      throw HttpErrors.NotFound('Invitation')
+    }
+
+    await createAuditLog(
+      {
+        action: AUDIT_ACTIONS.INVITATION_CANCELLED,
+        entityType: ENTITY_TYPES.INVITATION,
+        entityId: row.uuid,
+        actorId: accountId,
+        workspaceId,
+        details: { email: row.email, role: row.role },
+      },
+      req,
+      undefined,
+      tx
+    )
+
+    return row
+  })
 
   const response = apiResponse.success(
     HttpStatusCode.OK,
@@ -283,6 +318,21 @@ export const acceptInvitation = asyncHandler(async (req: Request, res: Response)
       .update(workspaceInvitations)
       .set({ status: 'accepted' })
       .where(eq(workspaceInvitations.uuid, invitation.uuid))
+
+    await createAuditLog(
+      {
+        action: AUDIT_ACTIONS.MEMBER_ADDED,
+        entityType: ENTITY_TYPES.INVITATION,
+        entityId: invitation.uuid,
+        actorId: accountId,
+        targetId: accountId,
+        workspaceId: invitation.workspaceId,
+        details: { role: invitation.role, invitedBy: invitation.createdBy },
+      },
+      req,
+      undefined,
+      tx
+    )
 
     return { membership, profile }
   })
