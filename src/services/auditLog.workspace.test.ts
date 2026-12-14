@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { auditLogs } from '@/schema.ts'
+import { auditLogs, workspaceInvitations } from '@/schema.ts'
 import {
   addMember,
   bearer,
@@ -169,9 +169,15 @@ describe('invitation changes are audited', () => {
       .set('Authorization', bearer(owner))
       .send({ email: `${randomUUID()}@example.com`, role: 'user' })
 
+    const { token, invitation } = res.body.data
+    const [stored] = await ctx.db
+      .select({ tokenHash: workspaceInvitations.tokenHash })
+      .from(workspaceInvitations)
+      .where(eq(workspaceInvitations.uuid, invitation.uuid))
     const [row] = await rowsOf(workspaceId, 'invitation_created')
-    expect(JSON.stringify(row)).not.toContain(res.body.data.token)
-    expect(JSON.stringify(row)).not.toContain('tokenHash')
+    expect(token).toEqual(expect.any(String))
+    expect(JSON.stringify(row)).not.toContain(token)
+    expect(JSON.stringify(row)).not.toContain(stored!.tokenHash)
   })
 
   it('given a pending invitation, when an admin cancels it, then invitation_cancelled names the admin', async () => {
