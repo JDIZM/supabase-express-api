@@ -43,6 +43,22 @@ it("given the user's own accounts row exists, when they sign up again without a 
   expect(supabaseStub.deleteUser).not.toHaveBeenCalled()
 })
 
+it("given the user's own accounts row exists, when Supabase also returns a session, then it replies 'Signup received' and deletes no Supabase user", async () => {
+  const id = await createAccount(ctx.db, { email: 'own-session@example.com' })
+  supabaseStub.signUp.mockResolvedValueOnce({
+    data: { user: { id, email: 'own-session@example.com', identities }, session: {} },
+    error: null,
+  })
+
+  const res = await request(ctx.app)
+    .post('/signup')
+    .send({ email: 'own-session@example.com', password: 'password123!', fullName: 'Own' })
+
+  expect(res.status).toBe(200)
+  expect(await ctx.db.select().from(accounts).where(eq(accounts.uuid, id))).toHaveLength(1)
+  expect(supabaseStub.deleteUser).not.toHaveBeenCalled()
+})
+
 it('given another account has this email in another case, when a new Supabase user signs up, then no account is made for them and their Supabase user is deleted', async () => {
   await createAccount(ctx.db, { email: 'bob@example.com' })
   const newId = randomUUID()
