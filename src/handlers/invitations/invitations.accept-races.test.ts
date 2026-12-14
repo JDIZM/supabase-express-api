@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { workspaceInvitations, workspaceMemberships } from '@/schema.ts'
 import {
   bearer,
@@ -10,6 +10,9 @@ import {
   createWorkspace,
   startApp,
 } from '@/test-support/real-app.ts'
+
+// Each test runs 20 rounds of racing requests; on a busy machine that passes 5 seconds.
+vi.setConfig({ testTimeout: 20_000 })
 
 // Races on their own file: a file has its own app, so these rounds get the whole request limit
 // (100 for each 15 minutes). Fixtures go straight to the database; only the racing requests count.

@@ -38,7 +38,7 @@ export const apiResponse = {
    * Create success response
    */
   success: <T>(code: HttpStatusCode | number, data: T, message = 'Success'): SuccessResponse<T> => {
-    logger.info({ code, msg: message })
+    logger.debug({ code, msg: message })
     return {
       code,
       data,

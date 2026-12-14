@@ -173,7 +173,7 @@ permissions.set(API_ROUTES.adminAuditLogStats, {
   super: true,
 })
 
-logger.info(permissions, 'route permissions set')
+logger.debug(permissions, 'route permissions set')
 
 /**
  * Express internals we need to walk the real registered router stack. Express 4 exposed this as

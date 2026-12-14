@@ -10,6 +10,7 @@ import {
   workspaceInvitations,
   workspaceMemberships,
 } from '@/schema.ts'
+import { AUDIT_ACTIONS, ENTITY_TYPES, createAuditLog } from '@/services/auditLog.ts'
 import { db } from '@/services/db/drizzle.ts'
 import type { DbTransaction } from '@/types/database.ts'
 import { and, eq, or } from 'drizzle-orm'
@@ -170,6 +171,23 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
       .where(eq(workspaceMemberships.uuid, memberId))
       .returning()
 
+    if (membership.role !== role) {
+      await createAuditLog(
+        {
+          action: AUDIT_ACTIONS.MEMBER_ROLE_UPDATED,
+          entityType: ENTITY_TYPES.MEMBERSHIP,
+          entityId: memberId,
+          actorId: req.accountId!,
+          targetId: membership.accountId,
+          workspaceId,
+          details: { oldRole: membership.role, newRole: role },
+        },
+        req,
+        undefined,
+        tx
+      )
+    }
+
     return updated
   })
 
@@ -240,6 +258,21 @@ export const removeMember = asyncHandler(async (req: Request, res: Response): Pr
           )
         )
       )
+
+    await createAuditLog(
+      {
+        action: AUDIT_ACTIONS.MEMBER_REMOVED,
+        entityType: ENTITY_TYPES.MEMBERSHIP,
+        entityId: memberId,
+        actorId: req.accountId!,
+        targetId: membershipToRemove.accountId,
+        workspaceId,
+        details: { role: membershipToRemove.role },
+      },
+      req,
+      undefined,
+      tx
+    )
   })
 
   const response = apiResponse.success(

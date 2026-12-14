@@ -9,6 +9,7 @@ import {
   workspaceMemberships,
   workspaces,
 } from '@/schema.ts'
+import { AUDIT_ACTIONS, ENTITY_TYPES, createAuditLog } from '@/services/auditLog.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { and, eq } from 'drizzle-orm'
 import type { Request, Response } from 'express'
@@ -56,6 +57,20 @@ export const createWorkspace = asyncHandler(async (req: Request, res: Response):
         accountId,
         workspaceId: workspace.uuid,
       },
+      tx
+    )
+
+    await createAuditLog(
+      {
+        action: AUDIT_ACTIONS.WORKSPACE_CREATED,
+        entityType: ENTITY_TYPES.WORKSPACE,
+        entityId: workspace.uuid,
+        actorId: accountId,
+        workspaceId: workspace.uuid,
+        details: { name: workspace.name },
+      },
+      req,
+      undefined,
       tx
     )
 
@@ -285,6 +300,21 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
 
     // Delete the workspace
     await tx.delete(workspaces).where(eq(workspaces.uuid, workspaceId))
+
+    // The row keeps the workspace id after the workspace is gone: audit_logs has no foreign key.
+    await createAuditLog(
+      {
+        action: AUDIT_ACTIONS.WORKSPACE_DELETED,
+        entityType: ENTITY_TYPES.WORKSPACE,
+        entityId: workspaceId,
+        actorId: req.accountId!,
+        workspaceId,
+        details: { name: workspace.name },
+      },
+      req,
+      undefined,
+      tx
+    )
   })
 
   const response = apiResponse.success(
@@ -343,6 +373,23 @@ export const transferWorkspaceOwner = asyncHandler(
         .set({ accountId: newOwnerId })
         .where(eq(workspaces.uuid, workspaceId))
         .returning()
+
+      if (locked.accountId !== newOwnerId) {
+        await createAuditLog(
+          {
+            action: AUDIT_ACTIONS.WORKSPACE_OWNER_TRANSFERRED,
+            entityType: ENTITY_TYPES.WORKSPACE,
+            entityId: workspaceId,
+            actorId: req.accountId!,
+            targetId: newOwnerId,
+            workspaceId,
+            details: { previousOwnerId: locked.accountId },
+          },
+          req,
+          undefined,
+          tx
+        )
+      }
 
       return updated
     })
