@@ -1,6 +1,7 @@
 import request from 'supertest'
 import type { z } from 'zod'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { permissions, type Route } from '@/helpers/permissions.ts'
 import { workspaceMemberships } from '@/schema.ts'
 import {
   addMember,
@@ -26,7 +27,35 @@ afterAll(async () => {
 // Served by the app but not part of the API contract.
 const NOT_DOCUMENTED = ['GET /docs', 'GET /openapi.json']
 
-type Layer = { route?: { path: string; stack: { method?: string }[] } }
+type Layer = { route?: { path: string; stack: { method?: string; handle?: unknown }[] } }
+
+// The mark validateRequest puts on its middleware (see markAsValidator in src/helpers/permissions.ts).
+const VALIDATOR_MARKER = Symbol.for('supabase-express-api:validateRequestMiddleware')
+
+/** What the app itself says about each route: does it need a sign-in, can it answer 400. */
+function needsOnApp(): Map<string, { signIn: boolean; badRequest: boolean }> {
+  const { stack } = (ctx.app as unknown as { router: { stack: Layer[] } }).router
+  const needs = new Map<string, { signIn: boolean; badRequest: boolean }>()
+
+  for (const { route } of stack) {
+    if (!route) continue
+    for (const method of new Set(route.stack.map((layer) => layer.method?.toUpperCase()))) {
+      if (!method) continue
+      const validated = route.stack.some(
+        (layer) =>
+          typeof layer.handle === 'function' &&
+          (layer.handle as unknown as Record<symbol, unknown>)[VALIDATOR_MARKER]
+      )
+      needs.set(`${method} ${route.path.replace(/:(\w+)/g, '{$1}')}`, {
+        signIn: permissions.get(route.path as Route)?.authenticated === true,
+        // The path id is checked against the x-workspace-id header on every workspace route.
+        badRequest: validated || route.path.startsWith('/workspaces/:id'),
+      })
+    }
+  }
+
+  return needs
+}
 
 /** "METHOD /path/{id}" for every route on the app, read from the router as permissions.ts does. */
 function routesOnApp(): string[] {
@@ -82,14 +111,19 @@ describe('the OpenAPI document lists the routes the app serves', () => {
   })
 
   it('given each route, when read in the spec, then it lists the errors its middleware can send', () => {
+    const needs = needsOnApp()
     const missing = operationsInSpec().flatMap(([route, op]) => {
-      // Every route has the rate limit. A signed-in route has the token and account checks. A
-      // route that reads a body, a path parameter or a query has validation or the header check.
+      // What a route needs comes from the app, not the spec, so a route left out of the spec's
+      // security, parameters or body cannot excuse itself. Every route has the rate limit.
+      const need = needs.get(route)
       const needed = ['429']
-      if (op.security) needed.push('401', '403')
-      if (op.requestBody || op.parameters?.length) needed.push('400')
+      if (need?.signIn) needed.push('401', '403')
+      if (need?.badRequest) needed.push('400')
 
-      return needed.filter((code) => !(code in op.responses)).map((code) => `${route} ${code}`)
+      return [
+        ...(need?.signIn && !op.security ? [`${route} security`] : []),
+        ...needed.filter((code) => !(code in op.responses)).map((code) => `${route} ${code}`),
+      ]
     })
 
     expect(missing).toEqual([])
@@ -120,8 +154,27 @@ describe('a reply matches the schema the spec registers for it', () => {
 
   // Each case sends one request and names the route in the spec that documents it.
   // Order matters: the audit log has a row only once an account has been created.
-  const cases: [route: string, status: number, send: () => request.Test][] = [
+  const cases: [route: string, status: number, send: () => PromiseLike<request.Response>][] = [
     ['GET /me', 200, () => get('/me', () => owner)],
+    ['GET /workspaces', 200, () => get('/workspaces', () => owner)],
+    [
+      'POST /workspaces',
+      200,
+      () =>
+        request(ctx.app)
+          .post('/workspaces')
+          .set('Authorization', bearer(owner))
+          .send({ name: 'Created', description: 'A new workspace', profileName: 'Me' }),
+    ],
+    [
+      'PATCH /workspaces/{id}/profile',
+      200,
+      () =>
+        request(ctx.app)
+          .patch(`/workspaces/${workspaceId}/profile`)
+          .set('Authorization', bearer(owner))
+          .send({ name: 'Renamed' }),
+    ],
     ['GET /workspaces/{id}', 200, () => get(`/workspaces/${workspaceId}`, () => owner)],
     [
       'GET /workspaces/{id}/members',
@@ -153,11 +206,19 @@ describe('a reply matches the schema the spec registers for it', () => {
           .set('Authorization', bearer(superAdmin))
           .send({ email: 'created@example.com', fullName: 'Created', isSuperAdmin: false }),
     ],
+    ['GET /admin/accounts', 200, () => get('/admin/accounts', () => superAdmin)],
     ['GET /admin/workspaces', 200, () => get('/admin/workspaces', () => superAdmin)],
+    ['GET /admin/memberships', 200, () => get('/admin/memberships', () => superAdmin)],
+    ['GET /admin/audit-logs/stats', 200, () => get('/admin/audit-logs/stats', () => superAdmin)],
     [
       'GET /admin/audit-logs',
       200,
-      () => get('/admin/audit-logs?entityType=account', () => superAdmin),
+      async () => {
+        const res = await get('/admin/audit-logs?entityType=account', () => superAdmin)
+        // An empty list parses with any item schema, so the case would prove nothing.
+        expect(res.body.data.auditLogs.length).toBeGreaterThan(0)
+        return res
+      },
     ],
   ]
 
