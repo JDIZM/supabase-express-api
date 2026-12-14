@@ -18,12 +18,6 @@ export const membershipsQuery = pageQuery(20).extend({
   workspaceId: uuidSchema.optional(),
   accountId: uuidSchema.optional(),
 })
-export const createAccountBody = z.object({
-  email: z.email(),
-  fullName: z.string().min(1),
-  phone: z.string().max(256).optional(),
-  isSuperAdmin: z.boolean().optional(),
-})
 export const accountParams = z.object({ id: uuidSchema })
 export const accountRoleBody = z.object({ isSuperAdmin: z.boolean() })
 export const accountStatusBody = z.object({ status: z.enum(accounts.status.enumValues) })

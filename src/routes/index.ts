@@ -10,6 +10,7 @@ import {
   MemberRoleUpdateSchema,
   RefreshRequestSchema,
   SignupRequestSchema,
+  WorkspaceCreateSchema,
   WorkspaceOwnerUpdateSchema,
 } from '@/docs/openapi-schemas.ts'
 import { permissions } from '@/helpers/index.ts'
@@ -22,7 +23,6 @@ import {
 } from '@/middleware/rateLimiter.ts'
 import {
   createWorkspace,
-  createWorkspaceBody,
   updateProfileBody,
   fetchWorkspace,
   fetchWorkspacesByAccountId,
@@ -94,7 +94,7 @@ export function routes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
-    validateRequest({ body: createWorkspaceBody }),
+    validateRequest({ body: WorkspaceCreateSchema }),
     createWorkspace
   )
 

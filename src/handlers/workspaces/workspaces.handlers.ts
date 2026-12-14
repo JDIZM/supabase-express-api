@@ -5,7 +5,6 @@ import {
   accounts,
   profileInsertSchema,
   profiles,
-  workspaceInsertSchema,
   workspaceInvitations,
   workspaceMemberships,
   workspaces,
@@ -13,15 +12,11 @@ import {
 import { db } from '@/services/db/drizzle.ts'
 import { and, eq } from 'drizzle-orm'
 import type { Request, Response } from 'express'
-import { z } from 'zod'
 import { createMembership } from '../memberships/memberships.methods.ts'
 import { createDbProfile } from '../profiles/profiles.methods.ts'
 import { assertActsAsOwner, createDbWorkspace, lockWorkspace } from './workspaces.methods.ts'
 
 // Request schemas, used by validateRequest in src/routes/index.ts.
-export const createWorkspaceBody = workspaceInsertSchema
-  .pick({ name: true, description: true })
-  .extend({ profileName: z.string().optional() })
 export const updateProfileBody = profileInsertSchema.pick({ name: true })
 
 /**
