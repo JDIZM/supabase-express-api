@@ -364,6 +364,19 @@ The foreign-key migration (`0008`) stops with an error, and deletes nothing, if 
 owner account or two accounts share an email when case is ignored. Fix those rows, then run it
 again. It does delete memberships, profiles and invitations that point at a deleted workspace or account.
 
+It also changes every stored account email to lower case.
+
+When the migration stops, `pnpm migrate` only shows exit code 1. drizzle-kit does not print the
+reason. To find the rows, run these two checks by hand:
+
+```sql
+select uuid from workspaces w where not exists (select 1 from accounts a where a.uuid = w.account_id);
+select lower(email) from accounts group by 1 having count(*) > 1;
+```
+
+The first lists workspaces with no owner account. The second lists emails shared by more than one
+account when case is ignored.
+
 #### Schema Changes
 
 When you modify the schema/models in `src/schema.ts`:

@@ -17,6 +17,7 @@ BEGIN
 		RAISE EXCEPTION '% email(s) belong to more than one account when case is ignored. Merge or change them, then run the migration again.', clashes;
 	END IF;
 END $$;--> statement-breakpoint
+UPDATE "accounts" SET "email" = lower("email") WHERE "email" <> lower("email");--> statement-breakpoint
 -- Remove rows left behind by deleted workspaces and accounts, so the foreign keys can be added.
 DELETE FROM "workspace_memberships" m
 	WHERE NOT EXISTS (SELECT 1 FROM "workspaces" w WHERE w."uuid" = m."workspace_id")
