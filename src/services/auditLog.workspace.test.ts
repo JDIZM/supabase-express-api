@@ -233,6 +233,6 @@ describe('invitation changes are audited', () => {
       entityType: 'membership',
       details: { role: 'user', invitedBy: owner, invitationId: id },
     })
-    expect(row!.entityId).not.toBe(id)
+    expect(row!.entityId).toBe(res.body.data.membership.uuid)
   })
 })
