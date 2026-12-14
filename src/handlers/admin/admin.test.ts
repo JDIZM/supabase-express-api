@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { accounts, auditLogs } from '@/schema.ts'
@@ -49,6 +49,42 @@ describe('super-admin routes', () => {
     expect(
       await ctx.db.select().from(auditLogs).where(eq(auditLogs.actorId, superAdmin))
     ).toHaveLength(0)
+  })
+
+  it('given an account in lower case, when a super admin creates one with the same email in mixed case, then 409, still one account and no audit row', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+    await createAccount(ctx.db, { email: 'alice@example.com' })
+
+    const res = await request(ctx.app)
+      .post('/admin/accounts')
+      .set('Authorization', bearer(superAdmin))
+      .send({ email: 'Alice@Example.com', fullName: 'Second Alice' })
+
+    expect(res.status).toBe(409)
+    expect(await ctx.db.select({ email: accounts.email }).from(accounts)).not.toContainEqual({
+      email: 'Alice@Example.com',
+    })
+    expect(
+      await ctx.db
+        .select()
+        .from(accounts)
+        .where(sql`lower(${accounts.email}) = 'alice@example.com'`)
+    ).toHaveLength(1)
+    expect(
+      await ctx.db.select().from(auditLogs).where(eq(auditLogs.actorId, superAdmin))
+    ).toHaveLength(0)
+  })
+
+  it('given a new email in mixed case, when a super admin creates the account, then it is stored in lower case', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+
+    const res = await request(ctx.app)
+      .post('/admin/accounts')
+      .set('Authorization', bearer(superAdmin))
+      .send({ email: 'Carol@Example.com', fullName: 'Carol' })
+
+    expect(res.status).toBe(201)
+    expect(res.body.data.account.email).toBe('carol@example.com')
   })
 
   it('given two identical create requests at once, when both reach the database, then one 201 and one 409, never a 500', async () => {

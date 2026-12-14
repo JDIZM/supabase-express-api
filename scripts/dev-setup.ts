@@ -24,7 +24,7 @@ import {
   type WorkspaceSelectType,
 } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
-import { eq } from 'drizzle-orm'
+import { sql } from 'drizzle-orm'
 
 interface CreateWorkspaceOptions {
   accountEmail: string
@@ -34,7 +34,11 @@ interface CreateWorkspaceOptions {
 }
 
 async function findAccountByEmail(email: string): Promise<AccountSelectType | null> {
-  const [account] = await db.select().from(accounts).where(eq(accounts.email, email)).limit(1)
+  const [account] = await db
+    .select()
+    .from(accounts)
+    .where(sql`lower(${accounts.email}) = ${email.toLowerCase()}`)
+    .limit(1)
   return account || null
 }
 

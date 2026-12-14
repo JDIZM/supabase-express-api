@@ -13,7 +13,10 @@ export async function createDbAccount(
   }
 
   const database = tx || db
-  const response = await database.insert(accounts).values(account).returning()
+  const response = await database
+    .insert(accounts)
+    .values({ ...account, email: account.email.toLowerCase() })
+    .returning()
 
   const result = response[0]
 
