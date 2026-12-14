@@ -2,7 +2,6 @@ import { extendZodWithOpenApi } from '@asteasolutions/zod-to-openapi'
 import { z } from 'zod'
 import {
   accountSelectSchema,
-  accountInsertSchema,
   workspaceSelectSchema,
   workspaceInsertSchema,
   profileSelectSchema,
@@ -20,22 +19,44 @@ extendZodWithOpenApi(z)
 // This eliminates duplication and ensures consistency with database schema
 // We need to wrap them with z.object() to get the .openapi() method
 
-export const AccountSchema = z.object(accountSelectSchema.shape).openapi('Account')
+// A reply is JSON, so a timestamp arrives as an ISO string. drizzle-zod expects a Date.
+const timestamp = z.iso.datetime().nullable()
 
-// Account creation (omit server-controlled fields)
+export const AccountSchema = z
+  .object(accountSelectSchema.shape)
+  .extend({ createdAt: timestamp })
+  .openapi('Account')
+
+// The body POST /admin/accounts reads
 export const AccountCreateSchema = z
-  .object(accountInsertSchema.shape)
-  .omit({ uuid: true, createdAt: true, isSuperAdmin: true })
+  .object({
+    email: z.email().describe('Email of the new account'),
+    fullName: z.string().min(1).describe('Full name'),
+    phone: z.string().max(256).optional().describe('Phone number'),
+    isSuperAdmin: z.boolean().optional().describe('Create a SuperAdmin. Defaults to false'),
+  })
   .openapi('AccountCreate')
 
-export const WorkspaceSchema = z.object(workspaceSelectSchema.shape).openapi('Workspace')
+export const WorkspaceSchema = z
+  .object(workspaceSelectSchema.shape)
+  .extend({ createdAt: timestamp })
+  .openapi('Workspace')
 
 export const WorkspaceCreateSchema = z
   .object(workspaceInsertSchema.shape)
-  .omit({ uuid: true, createdAt: true, accountId: true })
+  .pick({ name: true, description: true })
+  .extend({
+    profileName: z
+      .string()
+      .optional()
+      .describe("Name of the creator's profile. Defaults to the account's full name"),
+  })
   .openapi('WorkspaceCreate')
 
-export const ProfileSchema = z.object(profileSelectSchema.shape).openapi('Profile')
+export const ProfileSchema = z
+  .object(profileSelectSchema.shape)
+  .extend({ createdAt: timestamp })
+  .openapi('Profile')
 
 export const MembershipSchema = z
   .object(workspaceMembershipSelectSchema.shape)
@@ -62,6 +83,7 @@ export const InvitationAcceptSchema = z
 export const InvitationSchema = z
   .object(workspaceInvitationSelectSchema.shape)
   .omit({ tokenHash: true, workspaceId: true, createdBy: true })
+  .extend({ createdAt: timestamp, expiresAt: z.iso.datetime() })
   .openapi('Invitation')
 
 export const ProfileUpdateSchema = z
@@ -82,7 +104,7 @@ export const ErrorResponseSchema = z
   .object({
     code: z.number().describe('HTTP status code'),
     message: z.string().describe('Error message'),
-    error: z.string().describe('Error details'),
+    error: z.string().describe('Error code, such as NOT_FOUND'),
   })
   .openapi('ErrorResponse')
 
@@ -96,32 +118,10 @@ export const PaginationSchema = z
   })
   .openapi('Pagination')
 
-export const AuditLogSchema = z.object(auditLogSelectSchema.shape).openapi('AuditLog')
-
-// Parameter schemas
-export const PaginationQuerySchema = z
-  .object({
-    page: z
-      .number()
-      .int()
-      .positive()
-      .default(1)
-      .openapi({ description: 'Page number for pagination' }),
-    limit: z
-      .number()
-      .int()
-      .min(1)
-      .max(100)
-      .default(20)
-      .openapi({ description: 'Number of items per page' }),
-  })
-  .openapi('PaginationQuery')
-
-export const UuidParamSchema = z
-  .object({
-    id: z.uuid().openapi({ description: 'UUID identifier' }),
-  })
-  .openapi('UuidParam')
+export const AuditLogSchema = z
+  .object(auditLogSelectSchema.shape)
+  .extend({ createdAt: timestamp })
+  .openapi('AuditLog')
 
 export const AuditLogStatsSchema = z
   .object({
@@ -230,23 +230,11 @@ export const AccountStatusUpdateSchema = z
   .openapi('AccountStatusUpdate')
 
 // Common response data schemas
-export const MessageResponseDataSchema = z
-  .object({
-    message: z.string().describe('Response message'),
-  })
-  .openapi('MessageResponseData')
-
 export const AccountResponseDataSchema = z
   .object({
     account: AccountSchema,
   })
   .openapi('AccountResponseData')
-
-export const WorkspaceResponseDataSchema = z
-  .object({
-    workspace: WorkspaceSchema,
-  })
-  .openapi('WorkspaceResponseData')
 
 export const ProfileResponseDataSchema = z
   .object({
@@ -270,30 +258,56 @@ export const AuthTokenDataSchema = z
   })
   .openapi('AuthTokenData')
 
+// Simplified reference schemas for admin endpoints
+export const SimpleAccountSchema = z
+  .object({
+    uuid: z.uuid(),
+    email: z.email(),
+    fullName: z.string(),
+  })
+  .openapi('SimpleAccount')
+
+export const SimpleWorkspaceSchema = z
+  .object({
+    uuid: z.uuid(),
+    name: z.string(),
+  })
+  .openapi('SimpleWorkspace')
+
+// The handlers select a few columns of a member's rows, not whole rows
+const MemberProfileSchema = ProfileSchema.pick({ uuid: true, name: true, createdAt: true })
+const MemberMembershipSchema = MembershipSchema.pick({ uuid: true, role: true })
+
 // Complex composite schemas
 export const WorkspaceMemberSchema = z
   .object({
-    account: AccountSchema,
-    profile: ProfileSchema,
-    membership: MembershipSchema,
+    account: SimpleAccountSchema,
+    profile: MemberProfileSchema,
+    membership: MemberMembershipSchema,
   })
   .openapi('WorkspaceMember')
 
 export const UserWorkspaceInfoSchema = z
   .object({
-    workspace: WorkspaceSchema,
-    profile: ProfileSchema,
-    membership: MembershipSchema,
+    workspace: WorkspaceSchema.omit({ accountId: true }).extend({
+      ownerId: z.uuid().describe('Account id of the workspace owner'),
+    }),
+    profile: MemberProfileSchema,
+    membership: MemberMembershipSchema,
   })
   .openapi('UserWorkspaceInfo')
 
-export const WorkspaceWithMembersDataSchema = z
-  .object({
-    workspace: WorkspaceSchema,
-    members: z.array(WorkspaceMemberSchema),
-    memberCount: z.number().describe('Total number of workspace members'),
-  })
-  .openapi('WorkspaceWithMembersData')
+// GET /workspaces/{id}: the workspace row with its members beside it
+export const WorkspaceWithMembersDataSchema = WorkspaceSchema.extend({
+  members: z.array(
+    z.object({
+      account: SimpleAccountSchema,
+      profile: MemberProfileSchema.nullable().describe('Null when the member has no profile'),
+      membership: MemberMembershipSchema,
+    })
+  ),
+  memberCount: z.number().describe('Total number of workspace members'),
+}).openapi('WorkspaceWithMembersData')
 
 export const WorkspaceMembersDataSchema = z
   .object({
@@ -355,22 +369,6 @@ export const AuditLogStatsQuerySchema = z
   })
   .openapi('AuditLogStatsQuery')
 
-// Simplified reference schemas for admin endpoints
-export const SimpleAccountSchema = z
-  .object({
-    uuid: z.uuid(),
-    email: z.email(),
-    fullName: z.string(),
-  })
-  .openapi('SimpleAccount')
-
-export const SimpleWorkspaceSchema = z
-  .object({
-    uuid: z.uuid(),
-    name: z.string(),
-  })
-  .openapi('SimpleWorkspace')
-
 // Standardized success response patterns
 export const AccountsWithPaginationDataSchema = z
   .object({
@@ -382,7 +380,9 @@ export const AccountsWithPaginationDataSchema = z
 export const WorkspacesWithPaginationDataSchema = z
   .object({
     workspaces: z.array(
-      WorkspaceSchema.extend({
+      z.object({
+        workspace: WorkspaceSchema,
+        owner: SimpleAccountSchema,
         memberCount: z.number().describe('Number of workspace members'),
       })
     ),
@@ -390,19 +390,23 @@ export const WorkspacesWithPaginationDataSchema = z
   })
   .openapi('WorkspacesWithPaginationData')
 
-export const WorkspacesListDataSchema = z
-  .object({
-    data: z.array(WorkspaceSchema),
-  })
-  .openapi('WorkspacesListData')
-
 // Audit log response schemas
 export const AuditLogWithDetailsSchema = z
   .object({
-    auditLog: AuditLogSchema,
+    auditLog: AuditLogSchema.omit({
+      actorId: true,
+      actorEmail: true,
+      targetId: true,
+      targetEmail: true,
+    }),
     actor: SimpleAccountSchema.nullable(),
-    target: SimpleAccountSchema.nullable(),
-    workspace: SimpleWorkspaceSchema.nullable(),
+    // Joined with raw SQL, so a missing row is an object of nulls, not null.
+    target: z.object({
+      uuid: z.uuid().nullable(),
+      email: z.string().nullable(),
+      fullName: z.string().nullable(),
+    }),
+    workspace: z.object({ uuid: z.uuid().nullable(), name: z.string().nullable() }),
   })
   .openapi('AuditLogWithDetails')
 
@@ -410,14 +414,15 @@ export const AuditLogsWithPaginationDataSchema = z
   .object({
     auditLogs: z.array(AuditLogWithDetailsSchema),
     pagination: PaginationSchema,
+    // The filters the request set. One it did not set is left out.
     filters: z.object({
-      action: z.string().nullable(),
-      entityType: z.string().nullable(),
-      actorId: z.uuid().nullable(),
-      entityId: z.uuid().nullable(),
-      workspaceId: z.uuid().nullable(),
-      startDate: z.string().nullable(),
-      endDate: z.string().nullable(),
+      action: z.string().optional(),
+      entityType: z.string().optional(),
+      actorId: z.uuid().optional(),
+      entityId: z.uuid().optional(),
+      workspaceId: z.uuid().optional(),
+      startDate: z.string().optional(),
+      endDate: z.string().optional(),
     }),
   })
   .openapi('AuditLogsWithPaginationData')
@@ -437,3 +442,12 @@ export const MembershipsWithPaginationDataSchema = z
     pagination: PaginationSchema,
   })
   .openapi('MembershipsWithPaginationData')
+
+// GET /health sends this bare, outside the success envelope.
+export const HealthSchema = z
+  .object({
+    uptime: z.number().describe('Seconds the process has been up'),
+    message: z.string(),
+    date: z.iso.datetime(),
+  })
+  .openapi('Health')
