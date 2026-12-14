@@ -280,4 +280,23 @@ describe('parseConfig', () => {
 
     expect((await import('./config.ts')).config.logSql).toBe(expected)
   })
+
+  it('given no SENTRY_SAMPLE_RATE, when the config loads, then Sentry samples 10% of requests', async () => {
+    Object.assign(process.env, REQUIRED_PROD_ENV)
+    delete process.env.SENTRY_SAMPLE_RATE
+    vi.resetModules()
+
+    expect((await import('./config.ts')).config.sentrySampleRate).toBe(0.1)
+  })
+
+  it.each(['1.5', '-0.1', 'lots'])(
+    'given SENTRY_SAMPLE_RATE=%s, when the config loads, then startup fails naming the field',
+    async (value) => {
+      Object.assign(process.env, REQUIRED_PROD_ENV, { SENTRY_SAMPLE_RATE: value })
+      vi.resetModules()
+
+      await expect(import('./config.ts')).rejects.toThrow('Configuration validation failed')
+      expect((await loggedErrors()).some((msg) => msg.includes('sentrySampleRate'))).toBe(true)
+    }
+  )
 })
