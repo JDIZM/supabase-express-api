@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { accounts, auditLogs } from '@/schema.ts'
 import { bearer, createAccount, startApp } from '@/test-support/real-app.ts'
+
+// The lock tests wait up to 10s, twice in the role test, for requests to queue: past the 5s default.
+vi.setConfig({ testTimeout: 30_000 })
 
 let ctx: Awaited<ReturnType<typeof startApp>>
 
@@ -141,7 +144,7 @@ describe('super-admin routes', () => {
 describe('account change audit rows', () => {
   /** Wait until this many requests are queued on a row lock, or fail saying they never got there. */
   async function waitForLockWaiters(count: number) {
-    for (const deadline = Date.now() + 30_000; Date.now() < deadline;) {
+    for (const deadline = Date.now() + 10_000; Date.now() < deadline;) {
       const { rows } = await ctx.db.$client.query(
         "select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"
       )
