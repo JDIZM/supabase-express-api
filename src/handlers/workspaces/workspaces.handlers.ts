@@ -44,19 +44,14 @@ export const createWorkspace = asyncHandler(async (req: Request, res: Response):
       tx
     )
 
-    await createAuditLog(
-      {
-        action: AUDIT_ACTIONS.WORKSPACE_CREATED,
-        entityType: ENTITY_TYPES.WORKSPACE,
-        entityId: workspace.uuid,
-        actorId: accountId,
-        workspaceId: workspace.uuid,
-        details: { name: workspace.name },
-      },
-      req,
-      undefined,
-      tx
-    )
+    await createAuditLog(tx, req, {
+      action: AUDIT_ACTIONS.WORKSPACE_CREATED,
+      entityType: ENTITY_TYPES.WORKSPACE,
+      entityId: workspace.uuid,
+      actorId: accountId,
+      workspaceId: workspace.uuid,
+      details: { name: workspace.name },
+    })
 
     return { workspace, membership, profile }
   })
@@ -232,19 +227,14 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
     await tx.delete(workspaces).where(eq(workspaces.uuid, workspaceId))
 
     // The row keeps the workspace id after the workspace is gone: audit_logs has no foreign key.
-    await createAuditLog(
-      {
-        action: AUDIT_ACTIONS.WORKSPACE_DELETED,
-        entityType: ENTITY_TYPES.WORKSPACE,
-        entityId: workspaceId,
-        actorId: accountId,
-        workspaceId,
-        details: { name: locked.name },
-      },
-      req,
-      undefined,
-      tx
-    )
+    await createAuditLog(tx, req, {
+      action: AUDIT_ACTIONS.WORKSPACE_DELETED,
+      entityType: ENTITY_TYPES.WORKSPACE,
+      entityId: workspaceId,
+      actorId: accountId,
+      workspaceId,
+      details: { name: locked.name },
+    })
 
     return locked
   })
@@ -301,20 +291,15 @@ export const transferWorkspaceOwner = asyncHandler(
         .returning()
 
       if (locked.accountId !== newOwnerId) {
-        await createAuditLog(
-          {
-            action: AUDIT_ACTIONS.WORKSPACE_OWNER_TRANSFERRED,
-            entityType: ENTITY_TYPES.WORKSPACE,
-            entityId: workspaceId,
-            actorId: accountId,
-            targetId: newOwnerId,
-            workspaceId,
-            details: { previousOwnerId: locked.accountId },
-          },
-          req,
-          undefined,
-          tx
-        )
+        await createAuditLog(tx, req, {
+          action: AUDIT_ACTIONS.WORKSPACE_OWNER_TRANSFERRED,
+          entityType: ENTITY_TYPES.WORKSPACE,
+          entityId: workspaceId,
+          actorId: accountId,
+          targetId: newOwnerId,
+          workspaceId,
+          details: { previousOwnerId: locked.accountId },
+        })
       }
 
       return updated

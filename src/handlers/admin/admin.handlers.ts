@@ -9,7 +9,7 @@ import type {
   AdminRoleUpdateSchema,
 } from '@/request-schemas.ts'
 import { accounts, workspaceMemberships, workspaces } from '@/schema.ts'
-import { AUDIT_ACTIONS, ENTITY_TYPES, auditHelpers, createAuditLog } from '@/services/auditLog.ts'
+import { AUDIT_ACTIONS, ENTITY_TYPES, createAuditLog } from '@/services/auditLog.ts'
 import { db } from '@/services/db/drizzle.ts'
 import type { DbTransaction } from '@/types/database.ts'
 import { and, eq, or, sql } from 'drizzle-orm'
@@ -115,24 +115,19 @@ export const createAccountForUser = asyncHandler(
         }
 
         // Audit log the account creation
-        await createAuditLog(
-          {
-            action: AUDIT_ACTIONS.ACCOUNT_CREATED,
-            entityType: ENTITY_TYPES.ACCOUNT,
-            entityId: account.uuid,
-            actorId: accountId,
-            targetId: account.uuid,
-            details: {
-              email: account.email,
-              fullName: account.fullName,
-              isSuperAdmin: account.isSuperAdmin,
-              createdBy: 'admin',
-            },
+        await createAuditLog(tx, req, {
+          action: AUDIT_ACTIONS.ACCOUNT_CREATED,
+          entityType: ENTITY_TYPES.ACCOUNT,
+          entityId: account.uuid,
+          actorId: accountId,
+          targetId: account.uuid,
+          details: {
+            email: account.email,
+            fullName: account.fullName,
+            isSuperAdmin: account.isSuperAdmin,
+            createdBy: 'admin',
           },
-          req,
-          undefined,
-          tx
-        )
+        })
 
         return account
       })
@@ -196,14 +191,17 @@ export const updateAccountRole = asyncHandler(
       }
 
       // Audit log the role change
-      await auditHelpers.roleChanged(
-        accountId,
-        targetAccountId,
-        currentAccount.isSuperAdmin || false,
-        isSuperAdmin,
-        req,
-        tx
-      )
+      await createAuditLog(tx, req, {
+        action: AUDIT_ACTIONS.ACCOUNT_ROLE_UPDATED,
+        entityType: ENTITY_TYPES.ACCOUNT,
+        entityId: targetAccountId,
+        actorId: accountId,
+        targetId: targetAccountId,
+        details: {
+          oldRole: currentAccount.isSuperAdmin ? 'SuperAdmin' : 'User',
+          newRole: isSuperAdmin ? 'SuperAdmin' : 'User',
+        },
+      })
 
       return account
     })
@@ -255,14 +253,14 @@ export const updateAccountStatus = asyncHandler(
       }
 
       // Audit log the status change
-      await auditHelpers.accountStatusChanged(
-        accountId,
-        targetAccountId,
-        currentAccount.status,
-        status,
-        req,
-        tx
-      )
+      await createAuditLog(tx, req, {
+        action: AUDIT_ACTIONS.ACCOUNT_STATUS_UPDATED,
+        entityType: ENTITY_TYPES.ACCOUNT,
+        entityId: targetAccountId,
+        actorId: accountId,
+        targetId: targetAccountId,
+        details: { oldStatus: currentAccount.status, newStatus: status },
+      })
 
       return account
     })

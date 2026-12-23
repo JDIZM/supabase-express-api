@@ -97,19 +97,14 @@ export const createInvitation = asyncHandler(async (req: Request, res: Response)
       .returning(invitationColumns)
 
     if (created) {
-      await createAuditLog(
-        {
-          action: AUDIT_ACTIONS.INVITATION_CREATED,
-          entityType: ENTITY_TYPES.INVITATION,
-          entityId: created.uuid,
-          actorId: accountId,
-          workspaceId,
-          details: { email: created.email, role: created.role },
-        },
-        req,
-        undefined,
-        tx
-      )
+      await createAuditLog(tx, req, {
+        action: AUDIT_ACTIONS.INVITATION_CREATED,
+        entityType: ENTITY_TYPES.INVITATION,
+        entityId: created.uuid,
+        actorId: accountId,
+        workspaceId,
+        details: { email: created.email, role: created.role },
+      })
     }
 
     return created
@@ -182,19 +177,14 @@ export const cancelInvitation = asyncHandler(async (req: Request, res: Response)
       throw HttpErrors.NotFound('Invitation')
     }
 
-    await createAuditLog(
-      {
-        action: AUDIT_ACTIONS.INVITATION_CANCELLED,
-        entityType: ENTITY_TYPES.INVITATION,
-        entityId: row.uuid,
-        actorId: accountId,
-        workspaceId,
-        details: { email: row.email, role: row.role },
-      },
-      req,
-      undefined,
-      tx
-    )
+    await createAuditLog(tx, req, {
+      action: AUDIT_ACTIONS.INVITATION_CANCELLED,
+      entityType: ENTITY_TYPES.INVITATION,
+      entityId: row.uuid,
+      actorId: accountId,
+      workspaceId,
+      details: { email: row.email, role: row.role },
+    })
 
     return row
   })
@@ -307,24 +297,19 @@ export const acceptInvitation = asyncHandler(async (req: Request, res: Response)
       .set({ status: 'accepted' })
       .where(eq(workspaceInvitations.uuid, invitation.uuid))
 
-    await createAuditLog(
-      {
-        action: AUDIT_ACTIONS.MEMBER_ADDED,
-        entityType: ENTITY_TYPES.MEMBERSHIP,
-        entityId: membership.uuid,
-        actorId: accountId,
-        targetId: accountId,
-        workspaceId: invitation.workspaceId,
-        details: {
-          role: invitation.role,
-          invitedBy: invitation.createdBy,
-          invitationId: invitation.uuid,
-        },
+    await createAuditLog(tx, req, {
+      action: AUDIT_ACTIONS.MEMBER_ADDED,
+      entityType: ENTITY_TYPES.MEMBERSHIP,
+      entityId: membership.uuid,
+      actorId: accountId,
+      targetId: accountId,
+      workspaceId: invitation.workspaceId,
+      details: {
+        role: invitation.role,
+        invitedBy: invitation.createdBy,
+        invitationId: invitation.uuid,
       },
-      req,
-      undefined,
-      tx
-    )
+    })
 
     return { membership, profile }
   })

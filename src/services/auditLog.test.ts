@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
+import type { Request } from 'express'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { accounts, auditLogs } from '@/schema.ts'
 import { createAccount, startApp } from '@/test-support/real-app.ts'
@@ -22,6 +23,8 @@ const failingEntry = (actorId: string) => ({
   actorId,
 })
 
+const noRequest = { headers: {} } as Request
+
 describe('createAuditLog failure', () => {
   it('given the insert fails inside a transaction, when it runs, then the error reaches the caller and the transaction rolls back', async () => {
     const { createAuditLog } = await import('@/services/auditLog.ts')
@@ -30,7 +33,7 @@ describe('createAuditLog failure', () => {
 
     const run = ctx.db.transaction(async (tx) => {
       await tx.insert(accounts).values({ fullName: 'Rolled back', email })
-      await createAuditLog(failingEntry(actor), undefined, undefined, tx)
+      await createAuditLog(tx, noRequest, failingEntry(actor))
     })
 
     await expect(run).rejects.toThrow()
@@ -43,7 +46,7 @@ describe('createAuditLog failure', () => {
     const actor = await createAccount(ctx.db)
 
     await ctx.db.transaction((tx) =>
-      createAuditLog({ ...failingEntry(actor), entityId: randomUUID() }, undefined, undefined, tx)
+      createAuditLog(tx, noRequest, { ...failingEntry(actor), entityId: randomUUID() })
     )
 
     const rows = await ctx.db.select().from(auditLogs).where(eq(auditLogs.actorId, actor))
