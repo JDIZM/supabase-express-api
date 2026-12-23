@@ -22,6 +22,7 @@ Your own routes:
 
 - Startup fails for a signed-in route without `checkAccountStatus` before `isAuthorized`, and for `app.route(path).all(...)`. See [Adding a route](../README.md#adding-a-route).
 - `createAuditLog` now takes `(tx, req, data)` and must run inside a transaction. `auditHelpers` is gone. Change your own handlers that write to the audit log. See [`src/services/auditLog.ts`](../src/services/auditLog.ts).
+- `new HttpError(...)` needs an error code as its third argument. The `UNPROCESSABLE_ENTITY` (422) and `UNKNOWN_ERROR` codes are gone. Use the `HttpErrors` helpers in [`src/helpers/Http.ts`](../src/helpers/Http.ts) where you can.
 
 Local Supabase:
 
