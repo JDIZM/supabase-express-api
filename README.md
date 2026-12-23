@@ -58,7 +58,7 @@ This template provides a robust foundation for building scalable APIs with:
 #### Admin Routes (SuperAdmin only)
 
 - `GET /admin/accounts` - List all accounts with pagination
-- `POST /admin/accounts` - Create an account (the email is stored in lower case; 409 when it is taken, in any case)
+- `POST /admin/accounts` - Invite a person: Supabase emails them a link to set a password, and the account takes their Supabase user id so they can sign in. Needs `SUPABASE_SECRET_KEY`. The email is stored in lower case; 409 when it is taken, in any case
 - `PUT /admin/accounts/:id/role` - Update SuperAdmin status
 - `PUT /admin/accounts/:id/status` - Update account status
 - `GET /admin/workspaces` - List all workspaces with pagination
@@ -559,7 +559,7 @@ counters. A shared store, such as Redis, is the next step once you run more than
 |----------|---------|---------|
 | `DATABASE_URL` or `POSTGRES_*` | Drizzle ORM data queries and `pnpm migrate`. `DATABASE_URL` wins when set | API |
 | `SUPABASE_PUBLISHABLE_KEY` | Auth operations (getClaims, signIn) | API |
-| `SUPABASE_SECRET_KEY` | Admin operations (optional). Signup needs it to remove the auth user when the account insert fails | API |
+| `SUPABASE_SECRET_KEY` | Admin operations (optional). `POST /admin/accounts` needs it to invite the person. Signup needs it to remove the auth user when the account insert fails | API |
 
 **Key formats (2025+):**
 

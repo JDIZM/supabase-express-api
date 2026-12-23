@@ -2,6 +2,7 @@ import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { paginate } from '@/helpers/pagination.ts'
 import { violatedUniqueConstraint } from '@/helpers/pgErrors.ts'
+import { logger } from '@/helpers/logger.ts'
 import { asyncHandler, getSingleParam, requireAccountId } from '@/helpers/request.ts'
 import type {
   AccountCreateSchema,
@@ -13,6 +14,8 @@ import type {
 import { accounts, workspaceMemberships, workspaces } from '@/schema.ts'
 import { AUDIT_ACTIONS, ENTITY_TYPES, createAuditLog } from '@/services/auditLog.ts'
 import { db } from '@/services/db/drizzle.ts'
+import { getSupabaseAdmin } from '@/services/supabase.ts'
+import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import type { DbTransaction } from '@/types/database.ts'
 import { and, eq, or, sql } from 'drizzle-orm'
 import type { Request, Response } from 'express'
@@ -82,20 +85,39 @@ export const listAllAccounts = asyncHandler(async (req: Request, res: Response):
 
 /**
  * POST /admin/accounts
- * Create account for any user (SuperAdmin only)
+ * Invite a person (SuperAdmin only). Supabase creates their auth user and emails them a link to
+ * set a password; the account row takes that user's id, so they can sign in once they accept.
  */
 export const createAccountForUser = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const { email, fullName, phone, isSuperAdmin } = req.body as z.infer<typeof AccountCreateSchema>
     const accountId = requireAccountId(req)
+    const normalisedEmail = email.toLowerCase()
 
-    // Create account and audit log in transaction
+    const { data, error } = await getSupabaseAdmin().auth.admin.inviteUserByEmail(normalisedEmail)
+
+    if (error || !data?.user) {
+      if (error?.code === 'email_exists' || error?.code === 'user_already_exists') {
+        throw HttpErrors.Conflict('An account with this email already exists')
+      }
+      if (error && isAuthRetryableFetchError(error)) {
+        // Sent here, not thrown: errorHandler reports a thrown 5xx to Sentry.
+        const response = apiResponse.error(HttpErrors.ServiceUnavailable())
+        res.status(response.code).send(response)
+        return
+      }
+      throw new Error('Unable to invite the user with Supabase', { cause: error })
+    }
+
+    const invitedUserId = data.user.id
+
     const newAccount = await db
       .transaction(async (tx) => {
         const [account] = await tx
           .insert(accounts)
           .values({
-            email: email.toLowerCase(),
+            uuid: invitedUserId,
+            email: normalisedEmail,
             fullName,
             phone,
             isSuperAdmin: isSuperAdmin || false,
@@ -106,7 +128,6 @@ export const createAccountForUser = asyncHandler(
           throw new Error('Failed to create account')
         }
 
-        // Audit log the account creation
         await createAuditLog(tx, req, {
           action: AUDIT_ACTIONS.ACCOUNT_CREATED,
           entityType: ENTITY_TYPES.ACCOUNT,
@@ -123,10 +144,22 @@ export const createAccountForUser = asyncHandler(
 
         return account
       })
-      .catch((err) => {
-        // 23505 on the email index: the email is taken, in any case. The index decides, so two
-        // identical requests at once cannot both pass a check that comes first. Any other 23505
-        // stays a 500.
+      .catch(async (err) => {
+        // No account row means the invited user could never sign in: delete it, so a retry starts
+        // clean. If the delete fails too, the user stays and a retry answers 409.
+        try {
+          const { error: deleteError } =
+            await getSupabaseAdmin().auth.admin.deleteUser(invitedUserId)
+          if (deleteError) throw deleteError
+        } catch (cleanupError) {
+          logger.error(
+            { err: cleanupError, userId: invitedUserId },
+            'Unable to delete the invited Supabase user after a failed account insert'
+          )
+        }
+        // 23505 on the email index: an accounts row (from a seed, say) already has this email. The
+        // index decides, so two identical requests at once cannot both pass. Any other error stays
+        // a 500.
         if (violatedUniqueConstraint(err) === 'accounts_email_lower_unique') {
           throw HttpErrors.Conflict('An account with this email already exists')
         }

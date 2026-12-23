@@ -73,8 +73,16 @@ vi.mock('@/services/supabase.ts', async () => {
         signUp: (args: unknown) => supabaseStub.signUp(args),
       },
     }),
-    // Signup deletes a new Supabase user when its accounts insert fails: read deleteUser's calls.
-    getSupabaseAdmin: () => ({ auth: { admin: { deleteUser: supabaseStub.deleteUser } } }),
+    // Signup and admin create delete a new Supabase user when its accounts insert fails: read
+    // deleteUser's calls. inviteUserByEmail returns a new user id unless a test sets the reply.
+    getSupabaseAdmin: () => ({
+      auth: {
+        admin: {
+          deleteUser: supabaseStub.deleteUser,
+          inviteUserByEmail: (email: string) => supabaseStub.inviteUserByEmail(email),
+        },
+      },
+    }),
   }
 })
 
@@ -84,6 +92,10 @@ export const supabaseStub = {
     error: new Error('stubbed'),
   })),
   deleteUser: vi.fn(async (_id: string) => ({ error: null })),
+  inviteUserByEmail: vi.fn(async (email: string): Promise<unknown> => ({
+    data: { user: { id: randomUUID(), email } },
+    error: null,
+  })),
 }
 
 export const REJECTED_TOKEN = 'rejected-token'

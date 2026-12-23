@@ -172,7 +172,7 @@ pnpm dev
 
 Env vars (see `src/config.ts` for the full schema):
 
-- Always required: `NODE_ENV`, `SUPABASE_PUBLISHABLE_KEY` (`SUPABASE_SECRET_KEY` is optional, for admin ops)
+- Always required: `NODE_ENV`, `SUPABASE_PUBLISHABLE_KEY` (`SUPABASE_SECRET_KEY` is optional; admin account create and signup clean-up need it)
 - Required in production: `SUPABASE_URL`, and `DATABASE_URL` or `POSTGRES_PASSWORD`
 - `DATABASE_URL` is used in place of `POSTGRES_*` when set, and needs `sslmode` in production
 - `APP_URL`, `PORT` and the other `POSTGRES_*` vars have defaults
