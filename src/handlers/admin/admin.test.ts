@@ -336,6 +336,22 @@ describe('POST /admin/accounts invites the person through Supabase', () => {
     expect(supabaseStub.deleteUser).toHaveBeenCalledExactlyOnceWith(newId)
   })
 
+  // The person signed up between createUser and the insert: signup saved its own row for that user.
+  // The user is theirs now, so it must not be deleted.
+  it('given signup saved a row for the new user first, when the insert fails on it, then 409 and the user is kept', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+    const signedUpId = await createAccount(ctx.db, { email: 'mid-create@example.com' })
+    supabaseStub.createUser.mockResolvedValueOnce({
+      data: { user: { id: signedUpId } },
+      error: null,
+    })
+
+    const res = await create(superAdmin, 'admin-typed@example.com')
+
+    expect(res.status).toBe(409)
+    expect(supabaseStub.deleteUser).not.toHaveBeenCalled()
+  })
+
   // An accounts row with no Supabase user (a seed, say) blocks the insert. The new user would have
   // no account, so it is deleted, and no invitation goes out for a link that could not work.
   it('given an accounts row that already has the email, when a super admin creates the account, then 409, the new user is deleted and no invitation is sent', async () => {

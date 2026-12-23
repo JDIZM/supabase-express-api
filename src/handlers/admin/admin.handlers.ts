@@ -99,8 +99,9 @@ export const listAllAccounts = asyncHandler(async (req: Request, res: Response):
  * reports a thrown 5xx to Sentry. Anything else is a fault: 500, reported.
  */
 function replySupabaseFailure(res: Response, error: unknown): void {
-  logger.error({ error }, 'Unable to invite the user with Supabase')
-  if (isAuthError(error) && isAuthRetryableFetchError(error)) {
+  if (isAuthRetryableFetchError(error)) {
+    // Logged under `err`, so the message survives (a 500 thrown below is logged by errorHandler).
+    logger.error({ err: error }, 'Unable to invite the user with Supabase')
     const response = apiResponse.error(HttpErrors.ServiceUnavailable())
     res.status(response.code).send(response)
     return
@@ -176,8 +177,14 @@ export const createAccountForUser = asyncHandler(
         return account
       })
     } catch (err) {
-      // The user is this request's own (createUser made it), so deleting it is safe, and a retry
-      // starts clean. If the delete fails too, the user stays and a retry answers 409.
+      const violated = violatedUniqueConstraint(err)
+      // accounts_pkey: the person signed up between createUser and this insert, and signup saved
+      // its own row for this user. The user is theirs now: keep it, as signup does.
+      if (violated === 'accounts_pkey') {
+        throw HttpErrors.Conflict('An account with this email already exists')
+      }
+      // Otherwise the user is this request's own (createUser made it), so deleting it is safe, and
+      // a retry starts clean. If the delete fails too, the user stays and a retry answers 409.
       try {
         const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(newUserId)
         if (deleteError) throw deleteError
@@ -187,9 +194,8 @@ export const createAccountForUser = asyncHandler(
           'Unable to delete the new Supabase user after a failed account create'
         )
       }
-      // 23505 on the email index: an accounts row (from a seed, say) already has this email. The
-      // index decides, so two requests at once cannot both pass.
-      if (violatedUniqueConstraint(err) === 'accounts_email_lower_unique') {
+      // 23505 on the email index: an accounts row (from a seed, say) already has this email.
+      if (violated === 'accounts_email_lower_unique') {
         throw HttpErrors.Conflict('An account with this email already exists')
       }
       if (isAuthError(err)) {
