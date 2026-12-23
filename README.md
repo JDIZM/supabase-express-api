@@ -490,12 +490,14 @@ After seeding the database, you can create development workspaces for testing:
 # Create a single workspace
 pnpm dev:workspace --email=alice@acmecorp.com --name="Test Workspace"
 
-# Create a workspace with specific profile name and role
-pnpm dev:workspace --email=david@acmecorp.com --name="Client Project" --profile="David Chen" --role=user
+# Create a workspace with a specific profile name
+pnpm dev:workspace --email=david@acmecorp.com --name="Client Project" --profile="David Chen"
 
-# Create multiple test workspaces
-pnpm dev:workspaces --email=bob@techstartup.com
+# Create multiple test workspaces (leave out --name)
+pnpm dev:workspace --email=bob@techstartup.com
 ```
+
+The account owns the new workspace and is its admin.
 
 **Note**: The account email must exist in the database (created during seeding) before creating workspaces.
 
@@ -705,7 +707,7 @@ A role/claim is defined when the account is added to the workspace as a member.
 
 ### Profile Data Access
 
-Profile endpoints (`/profiles` and `/profiles/:id`) have been removed to enforce proper workspace-scoped security. Profile data is now accessible only through workspace context:
+Profile data is read and written through workspace context only, so the workspace permissions apply:
 
 - **`GET /me`** - Returns the current user's account and all their profiles across workspaces
 - **`GET /workspaces/:id`** - Returns workspace details including all members with their profiles

@@ -1,5 +1,5 @@
 import { logger } from '@/helpers/index.ts'
-import { workspaceMemberships, type WorkspaceMembershipSelectType } from '@/schema.ts'
+import { accounts, workspaceMemberships, type WorkspaceMembershipSelectType } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { type DbTransaction } from '@/types/database.ts'
 import { and, eq } from 'drizzle-orm'
@@ -66,4 +66,26 @@ export async function checkMembership(
   )
 
   return [isMember, result?.role ?? '']
+}
+
+/** Whether the account is active and holds an admin membership in this workspace. */
+export async function isActiveAdmin(
+  tx: DbTransaction,
+  workspaceId: string,
+  accountId: string
+): Promise<boolean> {
+  const [admin] = await tx
+    .select({ uuid: workspaceMemberships.uuid })
+    .from(workspaceMemberships)
+    .innerJoin(accounts, eq(accounts.uuid, workspaceMemberships.accountId))
+    .where(
+      and(
+        eq(workspaceMemberships.workspaceId, workspaceId),
+        eq(workspaceMemberships.accountId, accountId),
+        eq(workspaceMemberships.role, 'admin'),
+        eq(accounts.status, 'active')
+      )
+    )
+
+  return Boolean(admin)
 }

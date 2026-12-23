@@ -383,4 +383,42 @@ describe('parseConfig', () => {
       expect((await loggedErrors()).some((msg) => msg.includes('sentrySampleRate'))).toBe(true)
     }
   )
+
+  it.each([
+    ['development', 'FEATURE_FLAG_SENTRY_DEVELOPMENT'],
+    ['production', 'FEATURE_FLAG_SENTRY_PRODUCTION'],
+  ])('given %s with %s=true, when the config loads, then Sentry is on', async (stage, flag) => {
+    Object.assign(process.env, REQUIRED_PROD_ENV, { NODE_ENV: stage, [flag]: 'true' })
+    vi.resetModules()
+
+    expect((await import('./config.ts')).config.sentryEnabled).toBe(true)
+  })
+
+  it.each([undefined, '', 'false', 'TRUE', '1'])(
+    'given the Sentry flag is %s, when the config loads, then Sentry is off',
+    async (value) => {
+      Object.assign(process.env, REQUIRED_PROD_ENV)
+      delete process.env.FEATURE_FLAG_SENTRY_PRODUCTION
+      if (value !== undefined) process.env.FEATURE_FLAG_SENTRY_PRODUCTION = value
+      vi.resetModules()
+
+      expect((await import('./config.ts')).config.sentryEnabled).toBe(false)
+    }
+  )
+
+  it('given only the development Sentry flag, when the config loads in production, then Sentry is off', async () => {
+    Object.assign(process.env, REQUIRED_PROD_ENV, { FEATURE_FLAG_SENTRY_DEVELOPMENT: 'true' })
+    delete process.env.FEATURE_FLAG_SENTRY_PRODUCTION
+    vi.resetModules()
+
+    expect((await import('./config.ts')).config.sentryEnabled).toBe(false)
+  })
+
+  it('given SENTRY_DSN, when the config loads, then Sentry gets that DSN', async () => {
+    const dsn = 'https://key@o0.ingest.sentry.io/1'
+    Object.assign(process.env, REQUIRED_PROD_ENV, { SENTRY_DSN: dsn })
+    vi.resetModules()
+
+    expect((await import('./config.ts')).config.sentryDsn).toBe(dsn)
+  })
 })

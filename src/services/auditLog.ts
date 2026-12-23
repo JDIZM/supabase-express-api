@@ -1,9 +1,8 @@
-import { db } from '@/services/db/drizzle.ts'
 import { auditLogs, accounts } from '@/schema.ts'
 import { logger } from '@/helpers/index.ts'
 import { eq } from 'drizzle-orm'
 import type { Request } from 'express'
-import { type DbTransaction } from '@/types/database.ts'
+import { type Transaction } from '@/types/database.ts'
 
 export interface AuditLogData {
   action: string
@@ -15,46 +14,29 @@ export interface AuditLogData {
   workspaceId?: string
 }
 
-export interface AuditContext {
-  ipAddress?: string
-  userAgent?: string
-  actorEmail?: string
-  targetEmail?: string
-}
-
 /**
- * Create an audit log entry. A failed insert throws: pass the transaction of the change being
- * logged so the change rolls back with it.
+ * Create an audit log entry, in the transaction of the change being logged. A failed insert
+ * throws, so the change rolls back with it.
  */
 export async function createAuditLog(
-  data: AuditLogData,
-  req?: Request,
-  context?: Partial<AuditContext>,
-  tx?: DbTransaction
+  tx: Transaction,
+  req: Request,
+  data: AuditLogData
 ): Promise<void> {
-  // Extract context from request if provided
   // req.ip follows TRUST_PROXY; a forwarding header read directly is whatever the client sent.
-  const ipAddress = req ? req.ip : context?.ipAddress
-  const userAgent = req?.headers['user-agent'] || context?.userAgent
+  const ipAddress = req.ip
+  const userAgent = req.headers['user-agent'] || undefined
 
-  // Inside a transaction, the lookups must use it too: a separate connection cannot see its rows.
-  const database = tx || db
+  // The lookups use the transaction too: a separate connection cannot see its rows.
+  const [actor] = await tx
+    .select({ email: accounts.email })
+    .from(accounts)
+    .where(eq(accounts.uuid, data.actorId))
+    .limit(1)
 
-  // Get actor email if not provided
-  let actorEmail = context?.actorEmail
-  if (!actorEmail && data.actorId) {
-    const [actor] = await database
-      .select({ email: accounts.email })
-      .from(accounts)
-      .where(eq(accounts.uuid, data.actorId))
-      .limit(1)
-    actorEmail = actor?.email
-  }
-
-  // Get target email if not provided
-  let targetEmail = context?.targetEmail
-  if (!targetEmail && data.targetId) {
-    const [target] = await database
+  let targetEmail: string | undefined
+  if (data.targetId) {
+    const [target] = await tx
       .select({ email: accounts.email })
       .from(accounts)
       .where(eq(accounts.uuid, data.targetId))
@@ -63,12 +45,12 @@ export async function createAuditLog(
   }
 
   // Create audit log entry
-  await database.insert(auditLogs).values({
+  await tx.insert(auditLogs).values({
     action: data.action,
     entityType: data.entityType,
     entityId: data.entityId,
     actorId: data.actorId,
-    actorEmail: actorEmail || 'unknown',
+    actorEmail: actor?.email || 'unknown',
     targetId: data.targetId,
     targetEmail,
     details: data.details,
@@ -121,63 +103,3 @@ export const ENTITY_TYPES = {
   MEMBERSHIP: 'membership',
   INVITATION: 'invitation',
 } as const
-
-/**
- * Convenience functions for common audit operations
- */
-export const auditHelpers = {
-  /**
-   * Log account status change
-   */
-  accountStatusChanged: async (
-    actorId: string,
-    targetId: string,
-    oldStatus: string,
-    newStatus: string,
-    req?: Request,
-    tx?: DbTransaction
-  ): Promise<void> => {
-    await createAuditLog(
-      {
-        action: AUDIT_ACTIONS.ACCOUNT_STATUS_UPDATED,
-        entityType: ENTITY_TYPES.ACCOUNT,
-        entityId: targetId,
-        actorId,
-        targetId,
-        details: { oldStatus, newStatus },
-      },
-      req,
-      undefined,
-      tx
-    )
-  },
-
-  /**
-   * Log role change
-   */
-  roleChanged: async (
-    actorId: string,
-    targetId: string,
-    oldRole: boolean,
-    newRole: boolean,
-    req?: Request,
-    tx?: DbTransaction
-  ): Promise<void> => {
-    await createAuditLog(
-      {
-        action: AUDIT_ACTIONS.ACCOUNT_ROLE_UPDATED,
-        entityType: ENTITY_TYPES.ACCOUNT,
-        entityId: targetId,
-        actorId,
-        targetId,
-        details: {
-          oldRole: oldRole ? 'SuperAdmin' : 'User',
-          newRole: newRole ? 'SuperAdmin' : 'User',
-        },
-      },
-      req,
-      undefined,
-      tx
-    )
-  },
-}

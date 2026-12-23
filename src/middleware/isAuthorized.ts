@@ -23,11 +23,10 @@ const WORKSPACE_SCOPED_ROUTE = /^\/workspaces\/:id(\/|$)/
 /**
  * Resolve the single workspace id a request is authorized against.
  *
- * Handlers act on `req.params.id` (the path), while historically only the `x-workspace-id`
- * header was checked for membership — allowing a caller to pass membership checks against a
- * workspace they belong to while the write/read actually targets a different workspace id in
- * the path. Resolve ONE id here, preferring the path, and require the two to agree when both
- * are present.
+ * Handlers act on `req.params.id` (the path). If membership were checked against the
+ * `x-workspace-id` header instead, a caller could pass the check with a workspace they belong to
+ * while the request reads or writes the one in the path. Resolve ONE id here, preferring the
+ * path, and require the two to agree when both are present.
  */
 function resolveWorkspaceId(
   req: Request,

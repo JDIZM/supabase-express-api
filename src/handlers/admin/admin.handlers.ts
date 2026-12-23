@@ -1,5 +1,7 @@
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
+import { paginate } from '@/helpers/pagination.ts'
+import { violatedUniqueConstraint } from '@/helpers/pgErrors.ts'
 import { asyncHandler, getSingleParam, requireAccountId } from '@/helpers/request.ts'
 import type {
   AccountCreateSchema,
@@ -9,13 +11,12 @@ import type {
   AdminRoleUpdateSchema,
 } from '@/request-schemas.ts'
 import { accounts, workspaceMemberships, workspaces } from '@/schema.ts'
-import { AUDIT_ACTIONS, ENTITY_TYPES, auditHelpers, createAuditLog } from '@/services/auditLog.ts'
+import { AUDIT_ACTIONS, ENTITY_TYPES, createAuditLog } from '@/services/auditLog.ts'
 import { db } from '@/services/db/drizzle.ts'
 import type { DbTransaction } from '@/types/database.ts'
 import { and, eq, or, sql } from 'drizzle-orm'
 import type { Request, Response } from 'express'
 import type { z } from 'zod'
-// Removed workspace control imports - SuperAdmins monitor only
 
 /**
  * Refuse a change that would leave no active super admin. Call it inside the transaction, before
@@ -48,40 +49,31 @@ async function assertNotLastSuperAdmin(tx: DbTransaction, targetAccountId: strin
  * List all accounts with pagination (SuperAdmin only)
  */
 export const listAllAccounts = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const { page, limit } = req.query as unknown as z.infer<typeof AdminPaginationQuerySchema>
-  const offset = (page - 1) * limit
+  const query = req.query as unknown as z.infer<typeof AdminPaginationQuerySchema>
 
-  const accountsList = await db
-    .select({
-      uuid: accounts.uuid,
-      fullName: accounts.fullName,
-      email: accounts.email,
-      phone: accounts.phone,
-      isSuperAdmin: accounts.isSuperAdmin,
-      status: accounts.status,
-      createdAt: accounts.createdAt,
-    })
-    .from(accounts)
-    .orderBy(accounts.createdAt)
-    .limit(limit)
-    .offset(offset)
-
-  // Counted apart from the page, so a page past the end still reports the real total.
-  const [{ count } = { count: 0 }] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(accounts)
+  const { rows, pagination } = await paginate(
+    query,
+    (limit, offset) =>
+      db
+        .select({
+          uuid: accounts.uuid,
+          fullName: accounts.fullName,
+          email: accounts.email,
+          phone: accounts.phone,
+          isSuperAdmin: accounts.isSuperAdmin,
+          status: accounts.status,
+          createdAt: accounts.createdAt,
+        })
+        .from(accounts)
+        .orderBy(accounts.createdAt)
+        .limit(limit)
+        .offset(offset),
+    db.$count(accounts)
+  )
 
   const response = apiResponse.success(
     HttpStatusCode.OK,
-    {
-      accounts: accountsList,
-      pagination: {
-        page,
-        limit,
-        total: count,
-        pages: Math.ceil(count / limit),
-      },
-    },
+    { accounts: rows, pagination },
     'Accounts retrieved successfully'
   )
 
@@ -115,24 +107,19 @@ export const createAccountForUser = asyncHandler(
         }
 
         // Audit log the account creation
-        await createAuditLog(
-          {
-            action: AUDIT_ACTIONS.ACCOUNT_CREATED,
-            entityType: ENTITY_TYPES.ACCOUNT,
-            entityId: account.uuid,
-            actorId: accountId,
-            targetId: account.uuid,
-            details: {
-              email: account.email,
-              fullName: account.fullName,
-              isSuperAdmin: account.isSuperAdmin,
-              createdBy: 'admin',
-            },
+        await createAuditLog(tx, req, {
+          action: AUDIT_ACTIONS.ACCOUNT_CREATED,
+          entityType: ENTITY_TYPES.ACCOUNT,
+          entityId: account.uuid,
+          actorId: accountId,
+          targetId: account.uuid,
+          details: {
+            email: account.email,
+            fullName: account.fullName,
+            isSuperAdmin: account.isSuperAdmin,
+            createdBy: 'admin',
           },
-          req,
-          undefined,
-          tx
-        )
+        })
 
         return account
       })
@@ -140,10 +127,7 @@ export const createAccountForUser = asyncHandler(
         // 23505 on the email index: the email is taken, in any case. The index decides, so two
         // identical requests at once cannot both pass a check that comes first. Any other 23505
         // stays a 500.
-        if (
-          err?.cause?.code === '23505' &&
-          err.cause.constraint === 'accounts_email_lower_unique'
-        ) {
+        if (violatedUniqueConstraint(err) === 'accounts_email_lower_unique') {
           throw HttpErrors.Conflict('An account with this email already exists')
         }
         throw err
@@ -196,14 +180,17 @@ export const updateAccountRole = asyncHandler(
       }
 
       // Audit log the role change
-      await auditHelpers.roleChanged(
-        accountId,
-        targetAccountId,
-        currentAccount.isSuperAdmin || false,
-        isSuperAdmin,
-        req,
-        tx
-      )
+      await createAuditLog(tx, req, {
+        action: AUDIT_ACTIONS.ACCOUNT_ROLE_UPDATED,
+        entityType: ENTITY_TYPES.ACCOUNT,
+        entityId: targetAccountId,
+        actorId: accountId,
+        targetId: targetAccountId,
+        details: {
+          oldRole: currentAccount.isSuperAdmin ? 'SuperAdmin' : 'User',
+          newRole: isSuperAdmin ? 'SuperAdmin' : 'User',
+        },
+      })
 
       return account
     })
@@ -255,14 +242,14 @@ export const updateAccountStatus = asyncHandler(
       }
 
       // Audit log the status change
-      await auditHelpers.accountStatusChanged(
-        accountId,
-        targetAccountId,
-        currentAccount.status,
-        status,
-        req,
-        tx
-      )
+      await createAuditLog(tx, req, {
+        action: AUDIT_ACTIONS.ACCOUNT_STATUS_UPDATED,
+        entityType: ENTITY_TYPES.ACCOUNT,
+        entityId: targetAccountId,
+        actorId: accountId,
+        targetId: targetAccountId,
+        details: { oldStatus: currentAccount.status, newStatus: status },
+      })
 
       return account
     })
@@ -283,53 +270,43 @@ export const updateAccountStatus = asyncHandler(
  */
 export const listAllWorkspaces = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const { page, limit } = req.query as unknown as z.infer<typeof AdminPaginationQuerySchema>
-    const offset = (page - 1) * limit
+    const query = req.query as unknown as z.infer<typeof AdminPaginationQuerySchema>
 
     // Get paginated workspaces with owner info and member counts
-    const workspacesList = await db
-      .select({
-        workspace: {
-          uuid: workspaces.uuid,
-          name: workspaces.name,
-          description: workspaces.description,
-          createdAt: workspaces.createdAt,
-          accountId: workspaces.accountId,
-        },
-        owner: {
-          uuid: accounts.uuid,
-          fullName: accounts.fullName,
-          email: accounts.email,
-        },
-        memberCount: sql<number>`(
+    const { rows, pagination } = await paginate(
+      query,
+      (limit, offset) =>
+        db
+          .select({
+            workspace: {
+              uuid: workspaces.uuid,
+              name: workspaces.name,
+              description: workspaces.description,
+              createdAt: workspaces.createdAt,
+              accountId: workspaces.accountId,
+            },
+            owner: {
+              uuid: accounts.uuid,
+              fullName: accounts.fullName,
+              email: accounts.email,
+            },
+            memberCount: sql<number>`(
         SELECT COUNT(*)::int
         FROM workspace_memberships
         WHERE workspace_memberships.workspace_id = ${workspaces.uuid}
       )`,
-      })
-      .from(workspaces)
-      .innerJoin(accounts, eq(workspaces.accountId, accounts.uuid))
-      .orderBy(workspaces.createdAt)
-      .limit(limit)
-      .offset(offset)
-
-    // Counted apart from the page, so a page past the end still reports the real total.
-    const [{ count } = { count: 0 }] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(workspaces)
-      .innerJoin(accounts, eq(workspaces.accountId, accounts.uuid))
+          })
+          .from(workspaces)
+          .innerJoin(accounts, eq(workspaces.accountId, accounts.uuid))
+          .orderBy(workspaces.createdAt)
+          .limit(limit)
+          .offset(offset),
+      db.$count(workspaces)
+    )
 
     const response = apiResponse.success(
       HttpStatusCode.OK,
-      {
-        workspaces: workspacesList,
-        pagination: {
-          page,
-          limit,
-          total: count,
-          pages: Math.ceil(count / limit),
-        },
-      },
+      { workspaces: rows, pagination },
       'Workspaces retrieved successfully'
     )
 
@@ -337,69 +314,54 @@ export const listAllWorkspaces = asyncHandler(
   }
 )
 
-// SuperAdmin workspace control handlers removed - users manage their own workspaces
-
 /**
  * GET /admin/memberships
  * List all memberships with filtering (SuperAdmin only)
  */
 export const listAllMemberships = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const { page, limit, workspaceId, accountId } = req.query as unknown as z.infer<
-      typeof AdminMembershipQuerySchema
-    >
-    const offset = (page - 1) * limit
+    const query = req.query as unknown as z.infer<typeof AdminMembershipQuerySchema>
+    const { workspaceId, accountId } = query
 
     const where = and(
       workspaceId ? eq(workspaceMemberships.workspaceId, workspaceId) : undefined,
       accountId ? eq(workspaceMemberships.accountId, accountId) : undefined
     )
 
-    // The same joins as the count below, so the total matches the rows a page can show.
-    const membershipsList = await db
-      .select({
-        membership: {
-          uuid: workspaceMemberships.uuid,
-          role: workspaceMemberships.role,
-          workspaceId: workspaceMemberships.workspaceId,
-          accountId: workspaceMemberships.accountId,
-        },
-        workspace: {
-          uuid: workspaces.uuid,
-          name: workspaces.name,
-        },
-        account: {
-          uuid: accounts.uuid,
-          fullName: accounts.fullName,
-          email: accounts.email,
-        },
-      })
-      .from(workspaceMemberships)
-      .innerJoin(workspaces, eq(workspaceMemberships.workspaceId, workspaces.uuid))
-      .innerJoin(accounts, eq(workspaceMemberships.accountId, accounts.uuid))
-      .where(where)
-      .orderBy(workspaceMemberships.uuid)
-      .limit(limit)
-      .offset(offset)
-
-    const [{ count } = { count: 0 }] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(workspaceMemberships)
-      .innerJoin(workspaces, eq(workspaceMemberships.workspaceId, workspaces.uuid))
-      .innerJoin(accounts, eq(workspaceMemberships.accountId, accounts.uuid))
-      .where(where)
+    const { rows, pagination } = await paginate(
+      query,
+      (limit, offset) =>
+        db
+          .select({
+            membership: {
+              uuid: workspaceMemberships.uuid,
+              role: workspaceMemberships.role,
+              workspaceId: workspaceMemberships.workspaceId,
+              accountId: workspaceMemberships.accountId,
+            },
+            workspace: {
+              uuid: workspaces.uuid,
+              name: workspaces.name,
+            },
+            account: {
+              uuid: accounts.uuid,
+              fullName: accounts.fullName,
+              email: accounts.email,
+            },
+          })
+          .from(workspaceMemberships)
+          .innerJoin(workspaces, eq(workspaceMemberships.workspaceId, workspaces.uuid))
+          .innerJoin(accounts, eq(workspaceMemberships.accountId, accounts.uuid))
+          .where(where)
+          .orderBy(workspaceMemberships.uuid)
+          .limit(limit)
+          .offset(offset),
+      db.$count(workspaceMemberships, where)
+    )
 
     const response = apiResponse.success(
       HttpStatusCode.OK,
-      {
-        memberships: membershipsList,
-        pagination: {
-          page,
-          limit,
-          total: count,
-          pages: Math.ceil(count / limit),
-        },
-      },
+      { memberships: rows, pagination },
       'Memberships retrieved successfully'
     )
 

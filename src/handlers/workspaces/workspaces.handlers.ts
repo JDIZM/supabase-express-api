@@ -12,7 +12,7 @@ import { db } from '@/services/db/drizzle.ts'
 import { and, eq } from 'drizzle-orm'
 import type { Request, Response } from 'express'
 import type { z } from 'zod'
-import { createMembership } from '../memberships/memberships.methods.ts'
+import { createMembership, isActiveAdmin } from '../memberships/memberships.methods.ts'
 import { createDbProfile } from '../profiles/profiles.methods.ts'
 import { assertActsAsOwner, createDbWorkspace, lockWorkspace } from './workspaces.methods.ts'
 
@@ -44,19 +44,14 @@ export const createWorkspace = asyncHandler(async (req: Request, res: Response):
       tx
     )
 
-    await createAuditLog(
-      {
-        action: AUDIT_ACTIONS.WORKSPACE_CREATED,
-        entityType: ENTITY_TYPES.WORKSPACE,
-        entityId: workspace.uuid,
-        actorId: accountId,
-        workspaceId: workspace.uuid,
-        details: { name: workspace.name },
-      },
-      req,
-      undefined,
-      tx
-    )
+    await createAuditLog(tx, req, {
+      action: AUDIT_ACTIONS.WORKSPACE_CREATED,
+      entityType: ENTITY_TYPES.WORKSPACE,
+      entityId: workspace.uuid,
+      actorId: accountId,
+      workspaceId: workspace.uuid,
+      details: { name: workspace.name },
+    })
 
     return { workspace, membership, profile }
   })
@@ -232,19 +227,14 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
     await tx.delete(workspaces).where(eq(workspaces.uuid, workspaceId))
 
     // The row keeps the workspace id after the workspace is gone: audit_logs has no foreign key.
-    await createAuditLog(
-      {
-        action: AUDIT_ACTIONS.WORKSPACE_DELETED,
-        entityType: ENTITY_TYPES.WORKSPACE,
-        entityId: workspaceId,
-        actorId: accountId,
-        workspaceId,
-        details: { name: locked.name },
-      },
-      req,
-      undefined,
-      tx
-    )
+    await createAuditLog(tx, req, {
+      action: AUDIT_ACTIONS.WORKSPACE_DELETED,
+      entityType: ENTITY_TYPES.WORKSPACE,
+      entityId: workspaceId,
+      actorId: accountId,
+      workspaceId,
+      details: { name: locked.name },
+    })
 
     return locked
   })
@@ -277,20 +267,7 @@ export const transferWorkspaceOwner = asyncHandler(
 
       await assertActsAsOwner(tx, workspaceId, locked.accountId, accountId)
 
-      const [target] = await tx
-        .select({ accountId: workspaceMemberships.accountId })
-        .from(workspaceMemberships)
-        .innerJoin(accounts, eq(accounts.uuid, workspaceMemberships.accountId))
-        .where(
-          and(
-            eq(workspaceMemberships.workspaceId, workspaceId),
-            eq(workspaceMemberships.accountId, newOwnerId),
-            eq(workspaceMemberships.role, 'admin'),
-            eq(accounts.status, 'active')
-          )
-        )
-
-      if (!target) {
+      if (!(await isActiveAdmin(tx, workspaceId, newOwnerId))) {
         throw HttpErrors.BadRequest('The new owner must be an active admin of this workspace')
       }
 
@@ -301,20 +278,15 @@ export const transferWorkspaceOwner = asyncHandler(
         .returning()
 
       if (locked.accountId !== newOwnerId) {
-        await createAuditLog(
-          {
-            action: AUDIT_ACTIONS.WORKSPACE_OWNER_TRANSFERRED,
-            entityType: ENTITY_TYPES.WORKSPACE,
-            entityId: workspaceId,
-            actorId: accountId,
-            targetId: newOwnerId,
-            workspaceId,
-            details: { previousOwnerId: locked.accountId },
-          },
-          req,
-          undefined,
-          tx
-        )
+        await createAuditLog(tx, req, {
+          action: AUDIT_ACTIONS.WORKSPACE_OWNER_TRANSFERRED,
+          entityType: ENTITY_TYPES.WORKSPACE,
+          entityId: workspaceId,
+          actorId: accountId,
+          targetId: newOwnerId,
+          workspaceId,
+          details: { previousOwnerId: locked.accountId },
+        })
       }
 
       return updated

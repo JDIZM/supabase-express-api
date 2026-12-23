@@ -9,7 +9,6 @@ export const HttpStatusCode = {
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
-  UNPROCESSABLE_ENTITY: 422,
   TOO_MANY_REQUESTS: 429,
   INTERNAL_SERVER_ERROR: 500,
   SERVICE_UNAVAILABLE: 503,
@@ -40,9 +39,6 @@ export const ErrorCode = {
   // 409 errors
   CONFLICT: 'CONFLICT',
 
-  // 422 errors
-  UNPROCESSABLE_ENTITY: 'UNPROCESSABLE_ENTITY',
-
   // 429 errors
   TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
 
@@ -50,9 +46,6 @@ export const ErrorCode = {
   INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
   DATABASE_ERROR: 'DATABASE_ERROR',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
-
-  // Unknown
-  UNKNOWN_ERROR: 'UNKNOWN_ERROR',
 } as const
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]
@@ -64,34 +57,11 @@ export class HttpError extends Error {
   public readonly code: HttpStatusCode
   public readonly error: ErrorCode
 
-  constructor(code: HttpStatusCode, message: string, error?: ErrorCode) {
+  constructor(code: HttpStatusCode, message: string, error: ErrorCode) {
     super(message)
     this.code = code
-    this.error = error || this.getDefaultCode(code)
+    this.error = error
     this.name = 'HttpError'
-  }
-
-  private getDefaultCode(code: HttpStatusCode): ErrorCode {
-    switch (code) {
-      case HttpStatusCode.BAD_REQUEST:
-        return ErrorCode.BAD_REQUEST
-      case HttpStatusCode.UNAUTHORIZED:
-        return ErrorCode.UNAUTHORIZED
-      case HttpStatusCode.FORBIDDEN:
-        return ErrorCode.FORBIDDEN
-      case HttpStatusCode.NOT_FOUND:
-        return ErrorCode.NOT_FOUND
-      case HttpStatusCode.CONFLICT:
-        return ErrorCode.CONFLICT
-      case HttpStatusCode.UNPROCESSABLE_ENTITY:
-        return ErrorCode.UNPROCESSABLE_ENTITY
-      case HttpStatusCode.TOO_MANY_REQUESTS:
-        return ErrorCode.TOO_MANY_REQUESTS
-      case HttpStatusCode.INTERNAL_SERVER_ERROR:
-        return ErrorCode.INTERNAL_SERVER_ERROR
-      default:
-        return ErrorCode.UNKNOWN_ERROR
-    }
   }
 
   public toResponse(): { code: HttpStatusCode; error: ErrorCode; message: string } {

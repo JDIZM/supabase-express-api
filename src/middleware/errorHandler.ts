@@ -1,12 +1,12 @@
 import * as Sentry from '@sentry/node'
 import type { NextFunction, Request, Response } from 'express'
 import { ErrorCode, HttpError, HttpErrors, type HttpStatusCode } from '@/helpers/Http.ts'
-import { apiResponse } from '@/helpers/response.ts'
+import { logger } from '@/helpers/logger.ts'
 
 // Global error handling middleware.
 export const errorHandler = (
   err: Error,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction
 ): void => {
@@ -34,7 +34,15 @@ export const errorHandler = (
     return
   }
 
-  // A 4xx is an expected outcome, not a fault to report.
-  const response = apiResponse.error(httpError)
-  res.status(response.code).send(response)
+  // A 4xx is an expected outcome, not a fault to report. One warn per refusal, with who and where,
+  // so a refused or suspended account can be found at LOG_LEVEL=warn.
+  const reply = httpError.toResponse()
+  logger.warn({
+    ...reply,
+    requestId: req.id,
+    accountId: req.accountId,
+    method: req.method,
+    path: req.path,
+  })
+  res.status(reply.code).send(reply)
 }

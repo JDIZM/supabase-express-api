@@ -79,8 +79,6 @@ export function routes(app: Application): void {
   // User profile route - critical to check status here
   app.get(API_ROUTES.me, isAuthenticated, checkAccountStatus, isAuthorized, getCurrentUser)
 
-  // Profile endpoints removed - access profiles through workspace context (/me, /workspaces/:id, /workspaces/:id/members)
-
   // Workspace management routes - all require active account status
   app.get(
     API_ROUTES.workspaces,

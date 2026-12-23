@@ -213,7 +213,7 @@ export async function createWorkspace(db: Db, adminId: string): Promise<string> 
   return workspace!.uuid
 }
 
-/** A membership and its profile, as the add-member endpoint creates them. Returns the membership id. */
+/** A membership and its profile, as accepting an invitation creates them. Returns the membership id. */
 export async function addMember(
   db: Db,
   workspaceId: string,

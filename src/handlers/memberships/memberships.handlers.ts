@@ -152,20 +152,15 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
       .returning()
 
     if (membership.role !== role) {
-      await createAuditLog(
-        {
-          action: AUDIT_ACTIONS.MEMBER_ROLE_UPDATED,
-          entityType: ENTITY_TYPES.MEMBERSHIP,
-          entityId: memberId,
-          actorId: accountId,
-          targetId: membership.accountId,
-          workspaceId,
-          details: { oldRole: membership.role, newRole: role },
-        },
-        req,
-        undefined,
-        tx
-      )
+      await createAuditLog(tx, req, {
+        action: AUDIT_ACTIONS.MEMBER_ROLE_UPDATED,
+        entityType: ENTITY_TYPES.MEMBERSHIP,
+        entityId: memberId,
+        actorId: accountId,
+        targetId: membership.accountId,
+        workspaceId,
+        details: { oldRole: membership.role, newRole: role },
+      })
     }
 
     return updated
@@ -231,20 +226,15 @@ export const removeMember = asyncHandler(async (req: Request, res: Response): Pr
         )
       )
 
-    await createAuditLog(
-      {
-        action: AUDIT_ACTIONS.MEMBER_REMOVED,
-        entityType: ENTITY_TYPES.MEMBERSHIP,
-        entityId: memberId,
-        actorId: accountId,
-        targetId: membershipToRemove.accountId,
-        workspaceId,
-        details: { role: membershipToRemove.role },
-      },
-      req,
-      undefined,
-      tx
-    )
+    await createAuditLog(tx, req, {
+      action: AUDIT_ACTIONS.MEMBER_REMOVED,
+      entityType: ENTITY_TYPES.MEMBERSHIP,
+      entityId: memberId,
+      actorId: accountId,
+      targetId: membershipToRemove.accountId,
+      workspaceId,
+      details: { role: membershipToRemove.role },
+    })
   })
 
   const response = apiResponse.success(

@@ -12,7 +12,7 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm/relations'
-import { createInsertSchema, createSelectSchema, createUpdateSchema } from 'drizzle-zod'
+import { createInsertSchema, createSelectSchema } from 'drizzle-zod'
 
 // Account status enum
 export const AccountStatus = {
@@ -20,8 +20,6 @@ export const AccountStatus = {
   INACTIVE: 'inactive',
   SUSPENDED: 'suspended',
 } as const
-
-export type AccountStatusType = (typeof AccountStatus)[keyof typeof AccountStatus]
 
 export const accounts = pgTable(
   'accounts',
@@ -44,10 +42,8 @@ export const accountRelations = relations(accounts, ({ many }) => ({
   profiles: many(profiles),
 }))
 
-// In drizzle-zod 0.7.0, schema customization must be done differently
 export const accountInsertSchema = createInsertSchema(accounts)
 export const accountSelectSchema = createSelectSchema(accounts)
-export const accountUpdateSchema = createUpdateSchema(accounts)
 
 // Use drizzle-orm's inference types directly to avoid zod compatibility issues
 export type AccountInsertType = InferInsertModel<typeof accounts>
@@ -149,7 +145,6 @@ export const workspaceMembershipsRelations = relations(workspaceMemberships, ({ 
 
 export const workspaceMembershipSelectSchema = createSelectSchema(workspaceMemberships)
 
-export type WorkspaceMembershipInsertType = InferInsertModel<typeof workspaceMemberships>
 export type WorkspaceMembershipSelectType = InferSelectModel<typeof workspaceMemberships>
 
 // A person joins a workspace only by accepting an invitation, signed in with the invited email.
@@ -225,8 +220,4 @@ export const auditLogRelations = relations(auditLogs, ({ one }) => ({
   }),
 }))
 
-export const auditLogInsertSchema = createInsertSchema(auditLogs)
 export const auditLogSelectSchema = createSelectSchema(auditLogs)
-
-export type AuditLogInsertType = InferInsertModel<typeof auditLogs>
-export type AuditLogSelectType = InferSelectModel<typeof auditLogs>
