@@ -209,19 +209,24 @@ describe('routes outside the permissions map', () => {
   })
 
   it.each([
-    { path: '/login', body: { email: 'a@example.com', password: 'password123!' } },
+    {
+      path: '/login',
+      body: { email: 'a@example.com', password: 'password123!' },
+      message: 'Unable to sign in',
+    },
     {
       path: '/signup',
       body: { email: 'a@example.com', password: 'password123!', fullName: 'A' },
+      message: 'Unable to sign up',
     },
   ])(
     'given no token, when calling $path, then the request reaches the handler',
-    async ({ path, body }) => {
+    async ({ path, body, message }) => {
       const res = await request(ctx.app).post(path).send(body)
 
-      // The auth middleware answers 403 without a token; the handler answers 401 because the
-      // stubbed Supabase call fails.
-      expect(res.status).toBe(401)
+      // The middleware also answers 401 without a token, so only the handler's own message (the
+      // stubbed Supabase call fails) shows that the request got through.
+      expect(res.body).toEqual({ code: 401, error: 'UNAUTHORIZED', message })
     }
   )
 })
