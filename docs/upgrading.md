@@ -4,7 +4,7 @@ This page lists the breaking changes in each major version. The [GitHub releases
 
 ## v4.0.0
 
-Not released yet.
+See also the [v4.0.0 release notes](https://github.com/JDIZM/supabase-express-api/releases/tag/v4.0.0).
 
 Configuration:
 
