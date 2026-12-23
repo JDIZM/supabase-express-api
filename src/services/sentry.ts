@@ -8,7 +8,9 @@ if (isSentryEnabled) {
     dsn: process.env.SENTRY_DSN,
     integrations: [nodeProfilingIntegration()],
     tracesSampleRate: config.sentrySampleRate,
-    profileSessionSampleRate: config.sentrySampleRate,
+    // Decided once per process start, not per request. With the 'trace' lifecycle, profiles
+    // follow the traced requests, so tracesSampleRate already sets the share.
+    profileSessionSampleRate: 1.0,
     profileLifecycle: 'trace',
     environment: config.env,
   })
