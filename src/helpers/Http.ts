@@ -64,34 +64,11 @@ export class HttpError extends Error {
   public readonly code: HttpStatusCode
   public readonly error: ErrorCode
 
-  constructor(code: HttpStatusCode, message: string, error?: ErrorCode) {
+  constructor(code: HttpStatusCode, message: string, error: ErrorCode) {
     super(message)
     this.code = code
-    this.error = error || this.getDefaultCode(code)
+    this.error = error
     this.name = 'HttpError'
-  }
-
-  private getDefaultCode(code: HttpStatusCode): ErrorCode {
-    switch (code) {
-      case HttpStatusCode.BAD_REQUEST:
-        return ErrorCode.BAD_REQUEST
-      case HttpStatusCode.UNAUTHORIZED:
-        return ErrorCode.UNAUTHORIZED
-      case HttpStatusCode.FORBIDDEN:
-        return ErrorCode.FORBIDDEN
-      case HttpStatusCode.NOT_FOUND:
-        return ErrorCode.NOT_FOUND
-      case HttpStatusCode.CONFLICT:
-        return ErrorCode.CONFLICT
-      case HttpStatusCode.UNPROCESSABLE_ENTITY:
-        return ErrorCode.UNPROCESSABLE_ENTITY
-      case HttpStatusCode.TOO_MANY_REQUESTS:
-        return ErrorCode.TOO_MANY_REQUESTS
-      case HttpStatusCode.INTERNAL_SERVER_ERROR:
-        return ErrorCode.INTERNAL_SERVER_ERROR
-      default:
-        return ErrorCode.UNKNOWN_ERROR
-    }
   }
 
   public toResponse(): { code: HttpStatusCode; error: ErrorCode; message: string } {

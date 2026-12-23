@@ -17,7 +17,6 @@ import type { DbTransaction } from '@/types/database.ts'
 import { and, eq, or, sql } from 'drizzle-orm'
 import type { Request, Response } from 'express'
 import type { z } from 'zod'
-// Removed workspace control imports - SuperAdmins monitor only
 
 /**
  * Refuse a change that would leave no active super admin. Call it inside the transaction, before
@@ -314,8 +313,6 @@ export const listAllWorkspaces = asyncHandler(
     res.status(response.code).send(response)
   }
 )
-
-// SuperAdmin workspace control handlers removed - users manage their own workspaces
 
 /**
  * GET /admin/memberships

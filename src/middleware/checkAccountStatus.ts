@@ -7,8 +7,8 @@ import type { NextFunction, Request, Response } from 'express'
 import { HttpErrors } from '../helpers/Http.ts'
 
 /**
- * Middleware to check account status - only use on critical operations
- * This middleware should be applied AFTER isAuthenticated middleware
+ * Refuse an account that is not active. Every route that needs sign-in runs it, after
+ * isAuthenticated.
  */
 export const checkAccountStatus = async (
   req: Request,

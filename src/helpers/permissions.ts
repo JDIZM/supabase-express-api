@@ -5,8 +5,6 @@ export const API_ROUTES = {
   refresh: '/refresh',
   signUp: '/signup',
   me: '/me',
-  // profiles: "/profiles", // Removed - access through workspace context
-  // profileById: "/profiles/:id", // Removed - access through workspace context
   workspaces: '/workspaces',
   workspaceById: '/workspaces/:id',
   workspaceOwner: '/workspaces/:id/owner',
@@ -31,8 +29,6 @@ export type RouteName = keyof typeof API_ROUTES
 
 export type Route = (typeof API_ROUTES)[RouteName]
 
-export type Routes = Route[]
-
 export const ROLES = {
   Admin: 'admin',
   User: 'user',
@@ -41,8 +37,6 @@ export const ROLES = {
 export type Role = (typeof ROLES)[keyof typeof ROLES] | ''
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
-
-export type Claims = [Role, Method]
 
 export type ResourcePermissions = {
   [Method: string]: Role
@@ -73,8 +67,6 @@ permissions.set(API_ROUTES.me, {
   permissions: { GET: '' },
   authenticated: true,
 })
-
-// Profile permissions removed - profiles accessed through workspace context
 
 permissions.set(API_ROUTES.workspaces, {
   permissions: { GET: '', POST: '' },

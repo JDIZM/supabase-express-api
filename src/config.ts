@@ -215,4 +215,3 @@ export const parseConfig = () => {
 export const config = parseConfig()
 // The logger is created before .env loads, so its level is set here.
 logger.level = config.logLevel
-export type Config = typeof config

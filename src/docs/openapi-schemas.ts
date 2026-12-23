@@ -45,7 +45,7 @@ export const InvitationSchema = z
   .extend({ createdAt: timestamp, expiresAt: z.iso.datetime() })
   .openapi('Invitation')
 
-// Response schemas - matches actual gatewayResponse helper output
+// Response envelopes, as apiResponse and errorHandler send them
 export const SuccessResponseSchema = z
   .object({
     code: z.number().describe('HTTP status code'),
@@ -62,7 +62,6 @@ export const ErrorResponseSchema = z
   })
   .openapi('ErrorResponse')
 
-// TODO I think we need a filter model schema... maybe align with ag-grid? or create an adapter for ag-Grid.
 export const PaginationSchema = z
   .object({
     page: z.number().int().positive(),
