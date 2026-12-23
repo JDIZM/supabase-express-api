@@ -212,8 +212,8 @@ To read the SQL of one query without running it, call `.toSQL()` on the query.
 - `TRUST_PROXY` is the number of proxies in front of the app, for example `1` behind one load
   balancer. The default `0` trusts none. Without it, the rate limiter counts every client behind
   the proxy as one address.
-- `SENTRY_SAMPLE_RATE` is the share of requests that Sentry traces, from `0` to `1`. Profiles are
-  taken only for traced requests.
+- `SENTRY_SAMPLE_RATE` is the share of requests that Sentry traces, from `0` to `1`. The profiler
+  runs only while a traced request is open.
   The default is `0.1`. A value outside that range stops startup.
 
 ### Audit log
