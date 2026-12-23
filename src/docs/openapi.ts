@@ -168,7 +168,6 @@ registry.registerPath({
   tags: ['Health'],
   responses: {
     200: { description: 'The server is up', content: json(HealthSchema) },
-    ...tooManyRequests,
   },
 })
 

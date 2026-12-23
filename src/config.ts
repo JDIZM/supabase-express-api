@@ -40,6 +40,21 @@ const prodSafeString = (message: string) =>
     ? requiredProdString(message)
     : z.string().min(1, message).optional().default('placeholder')
 
+// Browsers send an origin in one exact form, and CORS compares strings, so only that form is
+// accepted: no path, no trailing slash, lower-case host, no default port.
+const isOrigin = (value: string) =>
+  /^https?:/.test(value) &&
+  !value.includes('*') &&
+  URL.canParse(value) &&
+  new URL(value).origin === value
+
+const boundedInt = (name: string, max: number) =>
+  z.coerce
+    .number()
+    .int(`${name} must be a whole number`)
+    .min(1, `${name} must be at least 1`)
+    .max(max, `${name} must be at most ${max}`)
+
 const configSchema = z.object({
   env: z.enum(stages),
   port: z.coerce.number().int().positive().default(4000),
@@ -130,6 +145,27 @@ const configSchema = z.object({
     .min(0, 'SENTRY_SAMPLE_RATE must be between 0 and 1')
     .max(1, 'SENTRY_SAMPLE_RATE must be between 0 and 1')
     .default(0.1),
+  // Browser origins that may call the API. Production allows none unless this is set.
+  corsOrigins: z
+    .string()
+    .default(STAGE === 'production' ? '' : 'http://localhost:3000,http://localhost:4000')
+    .transform((list) =>
+      list
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter(Boolean)
+    )
+    .superRefine((entries, ctx) => {
+      for (const entry of entries.filter((value) => !isOrigin(value))) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `CORS_ORIGINS entry "${entry}" is not an origin, for example https://app.example.com (lower case, no wildcard, path, trailing slash or default port)`,
+        })
+      }
+    }),
+  // The standard rate limit. The auth and admin limits are fixed in rateLimiter.ts.
+  rateLimitMax: boundedInt('RATE_LIMIT_MAX', 100_000).default(100),
+  rateLimitWindowMinutes: boundedInt('RATE_LIMIT_WINDOW_MINUTES', 1440).default(15),
 })
 
 export const parseConfig = () => {
@@ -150,6 +186,9 @@ export const parseConfig = () => {
     logLevel: process.env.LOG_LEVEL || undefined,
     trustProxy: process.env.TRUST_PROXY || undefined,
     sentrySampleRate: process.env.SENTRY_SAMPLE_RATE || undefined,
+    corsOrigins: process.env.CORS_ORIGINS || undefined,
+    rateLimitMax: process.env.RATE_LIMIT_MAX || undefined,
+    rateLimitWindowMinutes: process.env.RATE_LIMIT_WINDOW_MINUTES || undefined,
   }
 
   const result = configSchema.safeParse(rawConfig)
