@@ -94,7 +94,8 @@ Request IDs come from `x-request-id` (or generated via `randomUUID()`) in `pinoH
 
 ### Adding a validated route
 
-1. Define Zod schemas in the handler module (or shared schema file).
+1. Define the body, params and query schemas in `src/request-schemas.ts`. The routes, handlers and
+   OpenAPI spec import them from there.
 2. Use `validateRequest({ body, params, query })` instead of inline `safeParse` in the handler.
 3. Throw `HttpErrors.<Kind>(...)` for expected failures — `errorHandler` formats the response.
 4. Use `apiResponse.success(...)` / `apiResponse.error(...)` for the response envelope.
@@ -119,7 +120,8 @@ it). Do not disable the list globally.
 ## Conventions & Gotchas
 
 - ESM-only — imports must include the `.ts` extension (e.g. `import { foo } from "./bar.ts"`)
-- Drizzle + `drizzle-zod` — keep Zod schemas colocated with the drizzle table definitions
+- Drizzle + `drizzle-zod` — row schemas stay with the tables in `src/schema.ts`; request schemas
+  live in `src/request-schemas.ts`, which must not import a handler or the database
 - Use the `HttpErrors` helpers over `throw new Error(...)` so responses stay structured
 - Run `pnpm tsc:check && pnpm lint && pnpm format:check` before every commit
 
