@@ -100,14 +100,8 @@ const connection = {
   password: process.env.POSTGRES_PASSWORD || 'postgres',
 }
 
-/**
- * Create an empty database, apply every migration, then import the app against it.
- * Call once per test file (beforeAll), and call stop() in afterAll.
- */
-export async function startApp(
-  // App settings for this test file, e.g. { RATE_LIMIT_MAX: '2' }. Anything left out uses its default.
-  settings: Record<string, string> = {}
-): Promise<{ app: App; db: Db; stop: () => Promise<void> }> {
+/** Create an empty database. drop() removes it, with any connection still open. */
+export async function createDatabase() {
   const admin = new pg.Client({ ...connection, database: 'postgres' })
   try {
     await admin.connect()
@@ -124,7 +118,27 @@ export async function startApp(
   const database = `test_${randomUUID().replaceAll('-', '')}`
   await admin.query(`create database ${database}`)
 
-  const client = new pg.Client({ ...connection, database })
+  return {
+    database,
+    connection: { ...connection, database },
+    drop: async () => {
+      await admin.query(`drop database ${database} with (force)`)
+      await admin.end()
+    },
+  }
+}
+
+/**
+ * Create an empty database, apply every migration, then import the app against it.
+ * Call once per test file (beforeAll), and call stop() in afterAll.
+ */
+export async function startApp(
+  // App settings for this test file, e.g. { RATE_LIMIT_MAX: '2' }. Anything left out uses its default.
+  settings: Record<string, string> = {}
+): Promise<{ app: App; db: Db; stop: () => Promise<void> }> {
+  const { database, drop, connection: target } = await createDatabase()
+
+  const client = new pg.Client(target)
   await client.connect()
   await migrate(drizzle(client), {
     migrationsFolder: fileURLToPath(new URL('../../drizzle', import.meta.url)),
@@ -158,8 +172,7 @@ export async function startApp(
   const { rows } = await db.$client.query('select current_database() as name')
   if (rows[0]?.name !== database) {
     await db.$client.end()
-    await admin.query(`drop database ${database} with (force)`)
-    await admin.end()
+    await drop()
     throw new Error(
       `The app is connected to database "${rows[0]?.name}", not the test database "${database}". ` +
         'Import app modules inside the test (after startApp), never at the top of the file.'
@@ -171,8 +184,7 @@ export async function startApp(
     db,
     stop: async () => {
       await db.$client.end()
-      await admin.query(`drop database ${database} with (force)`)
-      await admin.end()
+      await drop()
     },
   }
 }
@@ -237,4 +249,15 @@ export async function createPendingInvitation(
     })
     .returning()
   return { token, id: row!.uuid }
+}
+
+/** A workspace with an owner (admin), a second admin and a user-role member. */
+export async function createWorkspaceWithAdminsAndMember(db: Db) {
+  const owner = await createAccount(db)
+  const workspaceId = await createWorkspace(db, owner)
+  const otherAdmin = await createAccount(db)
+  await addMember(db, workspaceId, otherAdmin, 'admin')
+  const member = await createAccount(db)
+  const memberId = await addMember(db, workspaceId, member, 'user')
+  return { owner, otherAdmin, member, memberId, workspaceId }
 }
