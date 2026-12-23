@@ -171,8 +171,6 @@ export const updateWorkspaceProfile = asyncHandler(
     const accountId = requireAccountId(req)
     const { name } = req.body as z.infer<typeof ProfileUpdateSchema>
 
-    const validatedName = name.trim()
-
     // Security check: Find the user's OWN profile in this workspace
     // This ensures users can only update their own profile, not others
     const [existingProfile] = await db
@@ -182,13 +180,13 @@ export const updateWorkspaceProfile = asyncHandler(
       .limit(1)
 
     if (!existingProfile) {
-      throw HttpErrors.NotFound('Your profile was not found in this workspace')
+      throw HttpErrors.NotFound('Profile')
     }
 
     // Update the profile - only the user's own profile can be updated
     const [updatedProfile] = await db
       .update(profiles)
-      .set({ name: validatedName })
+      .set({ name })
       .where(and(eq(profiles.uuid, existingProfile.uuid), eq(profiles.accountId, accountId)))
       .returning()
 

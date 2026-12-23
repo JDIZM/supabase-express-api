@@ -137,3 +137,45 @@ describe('super-admin routes', () => {
     expect(await isSuperAdmin(user)).toBe(false)
   })
 })
+
+describe('account change audit rows', () => {
+  // Each audit row must name the value its own change replaced. A value read before the change
+  // took its lock can be stale: two changes at once would both record the same "old" value.
+  it('given two status changes held at the same row lock, when both run, then each audit row names the status the other left', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+    const target = await createAccount(ctx.db)
+    const setStatus = (status: string) =>
+      request(ctx.app)
+        .put(`/admin/accounts/${target}/status`)
+        .set('Authorization', bearer(superAdmin))
+        .send({ status })
+
+    // Hold the target's row lock until both requests are waiting for it. The requests go back
+    // wrapped: returned bare, the transaction would wait for them and never let go of the lock.
+    const { both } = await ctx.db.transaction(async (tx) => {
+      await tx.select().from(accounts).where(eq(accounts.uuid, target)).for('update')
+      const both = Promise.all([setStatus('suspended'), setStatus('inactive')])
+      for (let waiting = 0; waiting < 2;) {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        const { rows } = await ctx.db.$client.query(
+          "select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"
+        )
+        waiting = rows[0].n
+      }
+      return { both }
+    })
+    const replies = await both
+
+    const rows = await ctx.db
+      .select({ details: auditLogs.details })
+      .from(auditLogs)
+      .where(eq(auditLogs.entityId, target))
+    const changes = rows.map((row) => row.details as { oldStatus: string; newStatus: string })
+
+    expect(replies.map((res) => res.status)).toEqual([200, 200])
+    expect(changes).toHaveLength(2)
+    const first = changes.find((change) => change.oldStatus === 'active')
+    const second = changes.find((change) => change !== first)
+    expect(second?.oldStatus).toBe(first?.newStatus)
+  })
+})

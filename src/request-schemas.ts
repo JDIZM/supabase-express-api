@@ -13,6 +13,9 @@ extendZodWithOpenApi(z)
 
 export const uuidSchema = z.uuid()
 
+// A name of only spaces would show as blank, so it is trimmed and must still have a character.
+const nameSchema = z.string().trim().min(1)
+
 // Authentication
 export const LoginRequestSchema = z
   .object({
@@ -41,8 +44,11 @@ export const WorkspaceCreateSchema = z
   .object(workspaceInsertSchema.shape)
   .pick({ name: true, description: true })
   .extend({
+    name: nameSchema.describe('Workspace name'),
+    // Blank or only spaces falls back to the account's name.
     profileName: z
       .string()
+      .trim()
       .optional()
       .describe("Name of the creator's profile. Defaults to the account's full name"),
   })
@@ -57,6 +63,7 @@ export const WorkspaceOwnerUpdateSchema = z
 export const ProfileUpdateSchema = z
   .object(profileInsertSchema.shape)
   .pick({ name: true })
+  .extend({ name: nameSchema.describe('Profile name') })
   .openapi('ProfileUpdate')
 
 export const MemberRoleUpdateSchema = z

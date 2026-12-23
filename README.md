@@ -374,7 +374,7 @@ docker compose up -d db
 docker network create mynetwork
 docker run --network mynetwork --name postgres \
   -e POSTGRES_PASSWORD=example \
-  -p 5432:5432 -d postgres:15
+  -p 5432:5432 -d postgres:17
 ```
 
 ### Migrations
