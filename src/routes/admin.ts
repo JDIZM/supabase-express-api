@@ -14,6 +14,7 @@ import {
   AuditLogStatsQuerySchema,
   UuidParamOnlySchema,
 } from '@/request-schemas.ts'
+import { permissions } from '@/helpers/index.ts'
 import {
   listAllAccounts,
   createAccountForUser,
@@ -24,13 +25,15 @@ import {
 } from '@/handlers/admin/admin.handlers.ts'
 import { getAuditLogs, getAuditLogStats } from '@/handlers/admin/auditLogs.handlers.ts'
 
+const { API_ROUTES } = permissions
+
 export function adminRoutes(app: Application): void {
   // All admin routes require authentication, account status check, and SuperAdmin role
   // Apply stricter rate limiting for admin operations
 
   // Account management
   app.get(
-    '/admin/accounts',
+    API_ROUTES.adminAccounts,
     adminRateLimit,
     isAuthenticated,
     checkAccountStatus,
@@ -39,7 +42,7 @@ export function adminRoutes(app: Application): void {
     listAllAccounts
   )
   app.post(
-    '/admin/accounts',
+    API_ROUTES.adminAccounts,
     adminRateLimit,
     isAuthenticated,
     checkAccountStatus,
@@ -48,7 +51,7 @@ export function adminRoutes(app: Application): void {
     createAccountForUser
   )
   app.put(
-    '/admin/accounts/:id/role',
+    API_ROUTES.adminAccountRole,
     adminRateLimit,
     isAuthenticated,
     checkAccountStatus,
@@ -57,7 +60,7 @@ export function adminRoutes(app: Application): void {
     updateAccountRole
   )
   app.put(
-    '/admin/accounts/:id/status',
+    API_ROUTES.adminAccountStatus,
     adminRateLimit,
     isAuthenticated,
     checkAccountStatus,
@@ -68,7 +71,7 @@ export function adminRoutes(app: Application): void {
 
   // Workspace monitoring (read-only)
   app.get(
-    '/admin/workspaces',
+    API_ROUTES.adminWorkspaces,
     adminRateLimit,
     isAuthenticated,
     checkAccountStatus,
@@ -79,7 +82,7 @@ export function adminRoutes(app: Application): void {
 
   // Membership management
   app.get(
-    '/admin/memberships',
+    API_ROUTES.adminMemberships,
     adminRateLimit,
     isAuthenticated,
     checkAccountStatus,
@@ -90,7 +93,7 @@ export function adminRoutes(app: Application): void {
 
   // Audit log management
   app.get(
-    '/admin/audit-logs',
+    API_ROUTES.adminAuditLogs,
     adminRateLimit,
     isAuthenticated,
     checkAccountStatus,
@@ -99,7 +102,7 @@ export function adminRoutes(app: Application): void {
     getAuditLogs
   )
   app.get(
-    '/admin/audit-logs/stats',
+    API_ROUTES.adminAuditLogStats,
     adminRateLimit,
     isAuthenticated,
     checkAccountStatus,
