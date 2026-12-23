@@ -13,6 +13,10 @@ extendZodWithOpenApi(z)
 
 export const uuidSchema = z.uuid()
 
+// A name of only spaces would show as blank, so it is trimmed and must still have a character.
+// Account names use it too: a profile with no name of its own takes the account's.
+const nameSchema = z.string().trim().min(1)
+
 // Authentication
 export const LoginRequestSchema = z
   .object({
@@ -31,7 +35,7 @@ export const SignupRequestSchema = z
   .object({
     email: z.email().describe('User email address'),
     password: z.string().min(6).describe('User password'),
-    fullName: z.string().min(1).describe('User full name'),
+    fullName: nameSchema.describe('User full name'),
     phone: z.string().max(256).optional().describe('User phone number'),
   })
   .openapi('SignupRequest')
@@ -41,8 +45,11 @@ export const WorkspaceCreateSchema = z
   .object(workspaceInsertSchema.shape)
   .pick({ name: true, description: true })
   .extend({
+    name: nameSchema.describe('Workspace name'),
+    // Blank or only spaces falls back to the account's name.
     profileName: z
       .string()
+      .trim()
       .optional()
       .describe("Name of the creator's profile. Defaults to the account's full name"),
   })
@@ -57,6 +64,7 @@ export const WorkspaceOwnerUpdateSchema = z
 export const ProfileUpdateSchema = z
   .object(profileInsertSchema.shape)
   .pick({ name: true })
+  .extend({ name: nameSchema.describe('Profile name') })
   .openapi('ProfileUpdate')
 
 export const MemberRoleUpdateSchema = z
@@ -83,7 +91,7 @@ export const InvitationAcceptSchema = z
 export const AccountCreateSchema = z
   .object({
     email: z.email().describe('Email of the new account'),
-    fullName: z.string().min(1).describe('Full name'),
+    fullName: nameSchema.describe('Full name'),
     phone: z.string().max(256).optional().describe('Phone number'),
     isSuperAdmin: z.boolean().optional().describe('Create a SuperAdmin. Defaults to false'),
   })

@@ -91,3 +91,15 @@ it('given a new Supabase user, when they sign up with a mixed-case email, then t
   const rows = await ctx.db.select().from(accounts).where(eq(accounts.uuid, newId))
   expect(rows.map((r) => r.email)).toEqual(['dana@example.com'])
 })
+
+// A workspace profile with no name of its own takes the account's, so a blank one shows as nothing.
+it('given a full name of only spaces, when someone signs up, then 400 and Supabase is not asked', async () => {
+  supabaseStub.signUp.mockClear()
+
+  const res = await request(ctx.app)
+    .post('/signup')
+    .send({ email: 'blank-name@example.com', password: 'password123!', fullName: '   ' })
+
+  expect(res.status).toBe(400)
+  expect(supabaseStub.signUp).not.toHaveBeenCalled()
+})
