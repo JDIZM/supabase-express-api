@@ -1,20 +1,17 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { InvitationAcceptSchema, InvitationCreateSchema } from '@/docs/openapi-schemas.ts'
 import { createMembership } from '@/handlers/memberships/memberships.methods.ts'
 import { createDbProfile } from '@/handlers/profiles/profiles.methods.ts'
 import { lockWorkspace } from '@/handlers/workspaces/workspaces.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { asyncHandler, getSingleParam } from '@/helpers/request.ts'
 import { apiResponse } from '@/helpers/response.ts'
-import { accounts, uuidSchema, workspaceInvitations, workspaceMemberships } from '@/schema.ts'
+import type { InvitationAcceptSchema, InvitationCreateSchema } from '@/request-schemas.ts'
+import { accounts, workspaceInvitations, workspaceMemberships } from '@/schema.ts'
 import { AUDIT_ACTIONS, ENTITY_TYPES, createAuditLog } from '@/services/auditLog.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { and, asc, eq, gt, lte, sql } from 'drizzle-orm'
 import type { Request, Response } from 'express'
-import { z } from 'zod'
-
-// Request schema, used by validateRequest in src/routes/index.ts.
-export const invitationParams = z.object({ id: uuidSchema, invitationId: uuidSchema })
+import type { z } from 'zod'
 
 const INVITATION_LIFETIME_MS = 14 * 24 * 60 * 60 * 1000
 

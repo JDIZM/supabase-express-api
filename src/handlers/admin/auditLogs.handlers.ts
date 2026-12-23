@@ -1,26 +1,12 @@
 import { HttpStatusCode } from '@/helpers/Http.ts'
-import { pageQuery } from '@/helpers/pagination.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { asyncHandler } from '@/helpers/request.ts'
+import type { AuditLogQuerySchema, AuditLogStatsQuerySchema } from '@/request-schemas.ts'
 import { accounts, auditLogs } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { and, desc, eq, gte, lte, sql } from 'drizzle-orm'
 import type { Request, Response } from 'express'
-import { z } from 'zod'
-
-// Request schemas, used by validateRequest in src/routes/admin.ts.
-export const auditLogsQuerySchema = pageQuery(50).extend({
-  action: z.string().optional(),
-  entityType: z.string().optional(),
-  actorId: z.string().uuid().optional(),
-  entityId: z.string().uuid().optional(),
-  workspaceId: z.string().uuid().optional(),
-  startDate: z.string().datetime().optional(),
-  endDate: z.string().datetime().optional(),
-})
-export const auditLogStatsQuerySchema = z.object({
-  days: z.coerce.number().int().min(1).max(365).default(30),
-})
+import type { z } from 'zod'
 
 /**
  * GET /admin/audit-logs
@@ -28,7 +14,7 @@ export const auditLogStatsQuerySchema = z.object({
  */
 export const getAuditLogs = asyncHandler(async (req: Request, res: Response): Promise<void> => {
   const { page, limit, action, entityType, actorId, entityId, workspaceId, startDate, endDate } =
-    req.query as unknown as z.infer<typeof auditLogsQuerySchema>
+    req.query as unknown as z.infer<typeof AuditLogQuerySchema>
   const offset = (page - 1) * limit
 
   // Build conditions for filtering
@@ -137,7 +123,7 @@ export const getAuditLogs = asyncHandler(async (req: Request, res: Response): Pr
  * Get audit log statistics (SuperAdmin only)
  */
 export const getAuditLogStats = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const { days } = req.query as unknown as z.infer<typeof auditLogStatsQuerySchema>
+  const { days } = req.query as unknown as z.infer<typeof AuditLogStatsQuerySchema>
   const startDate = new Date()
   startDate.setDate(startDate.getDate() - days)
 

@@ -4,17 +4,29 @@ import { OpenAPIRegistry, OpenApiGeneratorV3 } from '@asteasolutions/zod-to-open
 import { z } from 'zod'
 import {
   AccountCreateSchema,
-  AccountResponseDataSchema,
-  AccountSchema,
   AccountStatusUpdateSchema,
-  // Standardized response patterns
-  AccountsWithPaginationDataSchema,
   AdminMembershipQuerySchema,
-  // Query schemas
   AdminPaginationQuerySchema,
   AdminRoleUpdateSchema,
   AuditLogQuerySchema,
   AuditLogStatsQuerySchema,
+  InvitationAcceptSchema,
+  InvitationCreateSchema,
+  InvitationParamsSchema,
+  LoginRequestSchema,
+  MemberRoleUpdateSchema,
+  ProfileUpdateSchema,
+  RefreshRequestSchema,
+  SignupRequestSchema,
+  UuidParamOnlySchema,
+  UuidParamsWithMemberSchema,
+  WorkspaceCreateSchema,
+  WorkspaceOwnerUpdateSchema,
+} from '@/request-schemas.ts'
+import {
+  AccountResponseDataSchema,
+  AccountSchema,
+  AccountsWithPaginationDataSchema,
   AuditLogStatsSchema,
   AuditLogWithDetailsSchema,
   AuditLogsWithPaginationDataSchema,
@@ -22,13 +34,7 @@ import {
   CreateWorkspaceDataSchema,
   ErrorResponseSchema,
   HealthSchema,
-  // Request schemas
-  LoginRequestSchema,
-  RefreshRequestSchema,
-  InvitationAcceptSchema,
-  InvitationCreateSchema,
   InvitationSchema,
-  MemberRoleUpdateSchema,
   MembershipResponseDataSchema,
   MembershipSchema,
   MembershipWithDetailsSchema,
@@ -36,23 +42,14 @@ import {
   PaginationSchema,
   ProfileResponseDataSchema,
   ProfileSchema,
-  ProfileUpdateSchema,
-  SignupRequestSchema,
-  // Simple reference schemas
   SimpleAccountSchema,
   SimpleWorkspaceSchema,
   SuccessResponseSchema,
   UserProfileDataSchema,
   UserWorkspaceInfoSchema,
-  // Parameter schemas
-  UuidParamOnlySchema,
-  UuidParamsWithMemberSchema,
-  WorkspaceCreateSchema,
   WorkspaceHeaderSchema,
-  // Complex composite schemas
   WorkspaceMemberSchema,
   WorkspaceMembersDataSchema,
-  WorkspaceOwnerUpdateSchema,
   WorkspaceSchema,
   WorkspaceWithMembersDataSchema,
   WorkspacesWithPaginationDataSchema,
@@ -438,7 +435,7 @@ registry.registerPath({
   security: secured,
   tags: ['Members'],
   request: {
-    params: z.object({ id: z.uuid(), invitationId: z.uuid() }),
+    params: InvitationParamsSchema,
     headers: WorkspaceHeaderSchema,
   },
   responses: {

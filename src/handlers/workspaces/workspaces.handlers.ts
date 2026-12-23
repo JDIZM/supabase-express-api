@@ -1,30 +1,27 @@
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { asyncHandler } from '@/helpers/request.ts'
-import {
-  accounts,
-  profileInsertSchema,
-  profiles,
-  workspaceMemberships,
-  workspaces,
-} from '@/schema.ts'
+import type {
+  ProfileUpdateSchema,
+  WorkspaceCreateSchema,
+  WorkspaceOwnerUpdateSchema,
+} from '@/request-schemas.ts'
+import { accounts, profiles, workspaceMemberships, workspaces } from '@/schema.ts'
 import { AUDIT_ACTIONS, ENTITY_TYPES, createAuditLog } from '@/services/auditLog.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { and, eq } from 'drizzle-orm'
 import type { Request, Response } from 'express'
+import type { z } from 'zod'
 import { createMembership } from '../memberships/memberships.methods.ts'
 import { createDbProfile } from '../profiles/profiles.methods.ts'
 import { assertActsAsOwner, createDbWorkspace, lockWorkspace } from './workspaces.methods.ts'
-
-// Request schemas, used by validateRequest in src/routes/index.ts.
-export const updateProfileBody = profileInsertSchema.pick({ name: true })
 
 /**
  * Creates a new workspace for the current account and
  * creates a workspace membership for the account with an admin role.
  */
 export const createWorkspace = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const { name, description, profileName } = req.body
+  const { name, description, profileName } = req.body as z.infer<typeof WorkspaceCreateSchema>
   const { accountId } = req
 
   if (!accountId) {
@@ -204,7 +201,7 @@ export const updateWorkspaceProfile = asyncHandler(
     // See fetchWorkspace above: req.workspaceId is the resolved, isAuthorized-verified id.
     const workspaceId = req.workspaceId
     const { accountId } = req
-    const { name } = req.body
+    const { name } = req.body as z.infer<typeof ProfileUpdateSchema>
 
     if (!workspaceId) {
       const response = apiResponse.error(HttpErrors.MissingParameter('Workspace ID'))
@@ -333,7 +330,7 @@ export const transferWorkspaceOwner = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     // See fetchWorkspace above: req.workspaceId is the resolved, isAuthorized-verified id.
     const workspaceId = req.workspaceId
-    const { accountId: newOwnerId } = req.body as { accountId: string }
+    const { accountId: newOwnerId } = req.body as z.infer<typeof WorkspaceOwnerUpdateSchema>
 
     if (!workspaceId) {
       const response = apiResponse.error(HttpErrors.MissingParameter('Workspace ID'))

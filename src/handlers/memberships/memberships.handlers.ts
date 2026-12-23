@@ -1,24 +1,15 @@
-import { MemberRoleUpdateSchema } from '@/docs/openapi-schemas.ts'
 import { lockWorkspace } from '@/handlers/workspaces/workspaces.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { asyncHandler, getSingleParam } from '@/helpers/request.ts'
-import {
-  accounts,
-  profiles,
-  uuidSchema,
-  workspaceInvitations,
-  workspaceMemberships,
-} from '@/schema.ts'
+import type { MemberRoleUpdateSchema } from '@/request-schemas.ts'
+import { accounts, profiles, workspaceInvitations, workspaceMemberships } from '@/schema.ts'
 import { AUDIT_ACTIONS, ENTITY_TYPES, createAuditLog } from '@/services/auditLog.ts'
 import { db } from '@/services/db/drizzle.ts'
 import type { DbTransaction } from '@/types/database.ts'
 import { and, eq, or } from 'drizzle-orm'
 import type { Request, Response } from 'express'
-import { z } from 'zod'
-
-// Request schema, used by validateRequest in src/routes/index.ts.
-export const memberParams = z.object({ id: uuidSchema, memberId: uuidSchema })
+import type { z } from 'zod'
 
 /**
  * Lock the workspace row, then read the membership in that workspace. Membership changes in one

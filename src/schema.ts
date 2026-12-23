@@ -13,10 +13,6 @@ import {
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm/relations'
 import { createInsertSchema, createSelectSchema, createUpdateSchema } from 'drizzle-zod'
-import { z } from 'zod'
-
-// Validate UUID - direct validator for UUID strings
-export const uuidSchema = z.uuid()
 
 // Account status enum
 export const AccountStatus = {

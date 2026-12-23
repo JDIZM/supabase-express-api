@@ -10,7 +10,8 @@ import {
   type Method,
 } from '@/helpers/permissions.ts'
 import { apiResponse } from '@/helpers/response.ts'
-import { accounts, uuidSchema } from '@/schema.ts'
+import { uuidSchema } from '@/request-schemas.ts'
+import { accounts } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { eq } from 'drizzle-orm'
 import type { NextFunction, Request, Response } from 'express'

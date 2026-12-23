@@ -1,14 +1,14 @@
-import {
-  AuthTokenDataSchema,
-  type LoginRequestSchema,
-  type RefreshRequestSchema,
-  type SignupRequestSchema,
-} from '@/docs/openapi-schemas.ts'
+import type { AuthTokenDataSchema } from '@/docs/openapi-schemas.ts'
 import { createDbAccount } from '@/handlers/accounts/accounts.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { logger } from '@/helpers/logger.ts'
 import { asyncHandler } from '@/helpers/request.ts'
+import type {
+  LoginRequestSchema,
+  RefreshRequestSchema,
+  SignupRequestSchema,
+} from '@/request-schemas.ts'
 import { createAuthClient, getSupabaseAdmin } from '@/services/supabase.ts'
 import { isAuthRetryableFetchError, type Session, type User } from '@supabase/supabase-js'
 import type { NextFunction, Request, Response } from 'express'

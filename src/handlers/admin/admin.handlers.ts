@@ -1,26 +1,21 @@
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
-import { pageQuery } from '@/helpers/pagination.ts'
 import { asyncHandler, getSingleParam } from '@/helpers/request.ts'
-import { accounts, uuidSchema, workspaceMemberships, workspaces } from '@/schema.ts'
+import type {
+  AccountCreateSchema,
+  AccountStatusUpdateSchema,
+  AdminMembershipQuerySchema,
+  AdminPaginationQuerySchema,
+  AdminRoleUpdateSchema,
+} from '@/request-schemas.ts'
+import { accounts, workspaceMemberships, workspaces } from '@/schema.ts'
 import { AUDIT_ACTIONS, ENTITY_TYPES, auditHelpers, createAuditLog } from '@/services/auditLog.ts'
 import { db } from '@/services/db/drizzle.ts'
 import type { DbTransaction } from '@/types/database.ts'
 import { and, eq, or, sql } from 'drizzle-orm'
 import type { Request, Response } from 'express'
-import { z } from 'zod'
+import type { z } from 'zod'
 // Removed workspace control imports - SuperAdmins monitor only
-
-// Request schemas, used by validateRequest in src/routes/admin.ts.
-export const accountsQuery = pageQuery(20)
-export const workspacesQuery = pageQuery(20)
-export const membershipsQuery = pageQuery(20).extend({
-  workspaceId: uuidSchema.optional(),
-  accountId: uuidSchema.optional(),
-})
-export const accountParams = z.object({ id: uuidSchema })
-export const accountRoleBody = z.object({ isSuperAdmin: z.boolean() })
-export const accountStatusBody = z.object({ status: z.enum(accounts.status.enumValues) })
 
 /**
  * Refuse a change that would leave no active super admin. Call it inside the transaction, before
@@ -53,7 +48,7 @@ async function assertNotLastSuperAdmin(tx: DbTransaction, targetAccountId: strin
  * List all accounts with pagination (SuperAdmin only)
  */
 export const listAllAccounts = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const { page, limit } = req.query as unknown as z.infer<typeof accountsQuery>
+  const { page, limit } = req.query as unknown as z.infer<typeof AdminPaginationQuerySchema>
   const offset = (page - 1) * limit
 
   const accountsList = await db
@@ -99,7 +94,7 @@ export const listAllAccounts = asyncHandler(async (req: Request, res: Response):
  */
 export const createAccountForUser = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const { email, fullName, phone, isSuperAdmin } = req.body
+    const { email, fullName, phone, isSuperAdmin } = req.body as z.infer<typeof AccountCreateSchema>
     const { accountId } = req
 
     if (!accountId) {
@@ -191,7 +186,7 @@ export const updateAccountRole = asyncHandler(
       return
     }
 
-    const { isSuperAdmin } = req.body as z.infer<typeof accountRoleBody>
+    const { isSuperAdmin } = req.body as z.infer<typeof AdminRoleUpdateSchema>
 
     // Get current account to track the change (outside transaction)
     const [currentAccount] = await db
@@ -264,7 +259,7 @@ export const updateAccountStatus = asyncHandler(
       return
     }
 
-    const { status } = req.body as z.infer<typeof accountStatusBody>
+    const { status } = req.body as z.infer<typeof AccountStatusUpdateSchema>
 
     // Get current account to track the change (outside transaction)
     const [currentAccount] = await db
@@ -328,7 +323,7 @@ export const updateAccountStatus = asyncHandler(
  */
 export const listAllWorkspaces = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const { page, limit } = req.query as unknown as z.infer<typeof workspacesQuery>
+    const { page, limit } = req.query as unknown as z.infer<typeof AdminPaginationQuerySchema>
     const offset = (page - 1) * limit
 
     // Get paginated workspaces with owner info and member counts
@@ -391,7 +386,7 @@ export const listAllWorkspaces = asyncHandler(
 export const listAllMemberships = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const { page, limit, workspaceId, accountId } = req.query as unknown as z.infer<
-      typeof membershipsQuery
+      typeof AdminMembershipQuerySchema
     >
     const offset = (page - 1) * limit
 
