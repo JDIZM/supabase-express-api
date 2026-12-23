@@ -215,6 +215,16 @@ To read the SQL of one query without running it, call `.toSQL()` on the query.
 - `SENTRY_SAMPLE_RATE` is the share of requests that Sentry traces, from `0` to `1`. The profiler
   runs only while a traced request is open.
   The default is `0.1`. A value outside that range stops startup.
+- `CORS_ORIGINS` is a comma-separated list of the browser origins that may call the API, for
+  example `http://localhost:3000,http://localhost:4000,https://app.example.com`. Each entry is a
+  scheme, a host and an optional port, with no path or trailing slash. A bad entry stops startup.
+  A set list replaces the default, so also list the API's own address if you use Swagger's
+  "Try it out", and any web app served from it. The default in
+  development and test is `http://localhost:3000,http://localhost:4000`. In production no browser
+  origin is allowed until you set it. Requests with no `Origin` header are always allowed.
+- `RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW_MINUTES` set the standard rate limit per client address.
+  The defaults are `100` requests in `15` minutes. The maximums are `100000` requests and `1440`
+  minutes. The sign-in, sign-up and admin limits are fixed. `GET /health` has no limit.
 
 ### Audit log
 
@@ -774,6 +784,7 @@ For information on confguring the app level environment variables see [How to us
 - `APP_URL`: `https://api.example.com`
 - `SUPABASE_URL`: `https://<supabase-id>.supabase.co`
 - `SUPABASE_PUBLISHABLE_KEY`: `sb_publishable_abcdefghijklm`
+- `CORS_ORIGINS`: `https://app.example.com` (without it, browsers cannot call the API)
 
 Set `DATABASE_URL`, or the settings below. In production the API fails at startup without one
 of `DATABASE_URL` or `POSTGRES_PASSWORD`.

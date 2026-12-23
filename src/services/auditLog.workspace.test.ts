@@ -4,11 +4,11 @@ import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditLogs, workspaceInvitations } from '@/schema.ts'
 import {
-  addMember,
   bearer,
   createAccount,
   createPendingInvitation,
   createWorkspace,
+  createWorkspaceWithAdminsAndMember,
   startApp,
 } from '@/test-support/real-app.ts'
 
@@ -29,17 +29,6 @@ const rowsOf = (workspaceId: string, action: string) =>
     .from(auditLogs)
     .where(and(eq(auditLogs.workspaceId, workspaceId), eq(auditLogs.action, action)))
 
-/** A workspace with an owner (admin), a second admin and a user-role member. */
-async function setup() {
-  const owner = await createAccount(ctx.db)
-  const workspaceId = await createWorkspace(ctx.db, owner)
-  const otherAdmin = await createAccount(ctx.db)
-  await addMember(ctx.db, workspaceId, otherAdmin, 'admin')
-  const member = await createAccount(ctx.db)
-  const memberId = await addMember(ctx.db, workspaceId, member, 'user')
-  return { owner, otherAdmin, member, memberId, workspaceId }
-}
-
 describe('workspace changes are audited', () => {
   it('given a signed-in account, when it creates a workspace, then workspace_created names the account and the workspace', async () => {
     const account = await createAccount(ctx.db)
@@ -55,7 +44,7 @@ describe('workspace changes are audited', () => {
   })
 
   it('given an owner, when it deletes the workspace, then workspace_deleted survives the workspace', async () => {
-    const { owner, workspaceId } = await setup()
+    const { owner, workspaceId } = await createWorkspaceWithAdminsAndMember(ctx.db)
 
     const res = await request(ctx.app)
       .delete(`/workspaces/${workspaceId}`)
@@ -67,7 +56,7 @@ describe('workspace changes are audited', () => {
   })
 
   it('given an owner and another admin, when ownership moves, then workspace_owner_transferred names both', async () => {
-    const { owner, otherAdmin, workspaceId } = await setup()
+    const { owner, otherAdmin, workspaceId } = await createWorkspaceWithAdminsAndMember(ctx.db)
 
     const res = await request(ctx.app)
       .put(`/workspaces/${workspaceId}/owner`)
@@ -84,7 +73,7 @@ describe('workspace changes are audited', () => {
   })
 
   it('given the current owner is named, when the transfer changes nothing, then no row is written', async () => {
-    const { owner, workspaceId } = await setup()
+    const { owner, workspaceId } = await createWorkspaceWithAdminsAndMember(ctx.db)
 
     const res = await request(ctx.app)
       .put(`/workspaces/${workspaceId}/owner`)
@@ -98,7 +87,9 @@ describe('workspace changes are audited', () => {
 
 describe('member changes are audited', () => {
   it('given a user-role member, when an admin promotes them, then member_role_updated holds the old and new role', async () => {
-    const { owner, member, memberId, workspaceId } = await setup()
+    const { owner, member, memberId, workspaceId } = await createWorkspaceWithAdminsAndMember(
+      ctx.db
+    )
 
     const res = await request(ctx.app)
       .put(`/workspaces/${workspaceId}/members/${memberId}/role`)
@@ -116,7 +107,7 @@ describe('member changes are audited', () => {
   })
 
   it('given a member, when an admin sets the role they already have, then 200 and no member_role_updated row', async () => {
-    const { owner, memberId, workspaceId } = await setup()
+    const { owner, memberId, workspaceId } = await createWorkspaceWithAdminsAndMember(ctx.db)
 
     const res = await request(ctx.app)
       .put(`/workspaces/${workspaceId}/members/${memberId}/role`)
@@ -128,7 +119,9 @@ describe('member changes are audited', () => {
   })
 
   it('given a member, when an admin removes them, then member_removed names the admin and the member', async () => {
-    const { owner, member, memberId, workspaceId } = await setup()
+    const { owner, member, memberId, workspaceId } = await createWorkspaceWithAdminsAndMember(
+      ctx.db
+    )
 
     const res = await request(ctx.app)
       .delete(`/workspaces/${workspaceId}/members/${memberId}`)
@@ -157,7 +150,7 @@ describe('member changes are audited', () => {
 
 describe('invitation changes are audited', () => {
   it('given an admin, when they invite an email, then invitation_created holds the email and role', async () => {
-    const { owner, workspaceId } = await setup()
+    const { owner, workspaceId } = await createWorkspaceWithAdminsAndMember(ctx.db)
     const email = `${randomUUID()}@example.com`
 
     const res = await request(ctx.app)
@@ -175,7 +168,7 @@ describe('invitation changes are audited', () => {
   })
 
   it('given an invitation, when it is created, then its audit row holds neither the token nor its hash', async () => {
-    const { owner, workspaceId } = await setup()
+    const { owner, workspaceId } = await createWorkspaceWithAdminsAndMember(ctx.db)
 
     const res = await request(ctx.app)
       .post(`/workspaces/${workspaceId}/members`)
@@ -194,7 +187,7 @@ describe('invitation changes are audited', () => {
   })
 
   it('given a pending invitation, when an admin cancels it, then invitation_cancelled names the admin', async () => {
-    const { owner, workspaceId } = await setup()
+    const { owner, workspaceId } = await createWorkspaceWithAdminsAndMember(ctx.db)
     const { id } = await createPendingInvitation(ctx.db, {
       workspaceId,
       email: `${randomUUID()}@example.com`,
@@ -211,7 +204,7 @@ describe('invitation changes are audited', () => {
   })
 
   it('given an invitation, when the invitee accepts, then member_added names the invitee', async () => {
-    const { owner, workspaceId } = await setup()
+    const { owner, workspaceId } = await createWorkspaceWithAdminsAndMember(ctx.db)
     const email = `${randomUUID()}@example.com`
     const invitee = await createAccount(ctx.db, { email })
     const { token, id } = await createPendingInvitation(ctx.db, {

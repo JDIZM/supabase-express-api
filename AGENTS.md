@@ -69,7 +69,7 @@ none on purpose. Account emails are stored in lower case and are unique regardle
 
 ### Request flow
 
-1. Rate-limit (`src/middleware/rateLimiter.ts`) — `standardRateLimit` on every route, `adminRateLimit` on `/admin/*`, and on the auth routes `loginRateLimit`, `refreshRateLimit` and `signupRateLimit` (5 per 15 minutes; login and refresh count only failures) plus `sessionRateLimit` (60 logins and refreshes per 15 minutes)
+1. Rate-limit (`src/middleware/rateLimiter.ts`) — `standardRateLimit` on every route except `GET /health` (size set by `RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW_MINUTES`; the other limits are fixed), `adminRateLimit` on `/admin/*`, and on the auth routes `loginRateLimit`, `refreshRateLimit` and `signupRateLimit` (5 per 15 minutes; login and refresh count only failures) plus `sessionRateLimit` (60 logins and refreshes per 15 minutes)
 2. `isAuthenticated` — validates JWT, sets `req.accountId`
 3. `isAuthorized` — checks route permissions for the user's roles
 4. `validateRequest({ body?, params?, query? })` (`src/middleware/validateRequest.ts`) — after

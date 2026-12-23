@@ -114,9 +114,10 @@ describe('the OpenAPI document lists the routes the app serves', () => {
     const needs = needsOnApp()
     const missing = operationsInSpec().flatMap(([route, op]) => {
       // What a route needs comes from the app, not the spec, so a route left out of the spec's
-      // security, parameters or body cannot excuse itself. Every route has the rate limit.
+      // security, parameters or body cannot excuse itself. Every route but the health check has the
+      // rate limit.
       const need = needs.get(route)
-      const needed = ['429']
+      const needed = route === 'GET /health' ? [] : ['429']
       if (need?.signIn) needed.push('401', '403')
       if (need?.badRequest) needed.push('400')
 
