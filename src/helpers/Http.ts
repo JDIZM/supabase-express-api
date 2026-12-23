@@ -9,7 +9,6 @@ export const HttpStatusCode = {
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
-  UNPROCESSABLE_ENTITY: 422,
   TOO_MANY_REQUESTS: 429,
   INTERNAL_SERVER_ERROR: 500,
   SERVICE_UNAVAILABLE: 503,
@@ -40,9 +39,6 @@ export const ErrorCode = {
   // 409 errors
   CONFLICT: 'CONFLICT',
 
-  // 422 errors
-  UNPROCESSABLE_ENTITY: 'UNPROCESSABLE_ENTITY',
-
   // 429 errors
   TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
 
@@ -50,9 +46,6 @@ export const ErrorCode = {
   INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
   DATABASE_ERROR: 'DATABASE_ERROR',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
-
-  // Unknown
-  UNKNOWN_ERROR: 'UNKNOWN_ERROR',
 } as const
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]

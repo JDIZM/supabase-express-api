@@ -105,6 +105,23 @@ describe('admin list totals', () => {
     }
   )
 
+  it.each([
+    { path: '/admin/accounts', table: accounts },
+    { path: '/admin/workspaces', table: workspaces },
+    { path: '/admin/memberships', table: workspaceMemberships },
+  ])(
+    'given rows, when listing $path with limit=2, then pages hold every row and none is empty',
+    async ({ path, table }) => {
+      const total = await ctx.db.$count(table)
+
+      const { pages } = (await list(`${path}?limit=2`)).body.data.pagination
+
+      // 3 workspaces and 9 memberships do not divide by 2, so rounding down would lose the last row.
+      expect(pages * 2).toBeGreaterThanOrEqual(total)
+      expect((pages - 1) * 2).toBeLessThan(total)
+    }
+  )
+
   it('given workspaces with members, when listing workspaces, then memberCount is the number of members', async () => {
     const res = await list('/admin/workspaces')
 
@@ -123,6 +140,22 @@ describe('admin list totals', () => {
     const res = await list('/admin/audit-logs')
 
     expect(res.body.data.pagination.total).toBe(await ctx.db.$count(auditLogs))
+  })
+
+  it('given an action filter, when listing audit logs, then total counts only the matching rows', async () => {
+    const action = `test-${randomUUID()}`
+    await ctx.db.insert(auditLogs).values({
+      action,
+      entityType: 'test',
+      entityId: randomUUID(),
+      actorId: superAdmin,
+      actorEmail: 'a@example.com',
+    })
+
+    const res = await list(`/admin/audit-logs?action=${action}`)
+
+    expect(res.body.data.auditLogs).toHaveLength(1)
+    expect(res.body.data.pagination.total).toBe(1)
   })
 
   it.each([

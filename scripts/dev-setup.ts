@@ -72,19 +72,16 @@ async function createWorkspaceForAccount(options: CreateWorkspaceOptions): Promi
 
 async function createMultipleWorkspaces(
   accountEmail: string,
-  workspaceConfigs: Array<{ name: string; profileName?: string }>
+  workspaceNames: string[]
 ): Promise<void> {
-  logger.info(`Creating ${workspaceConfigs.length} workspaces for ${accountEmail}`)
+  logger.info(`Creating ${workspaceNames.length} workspaces for ${accountEmail}`)
 
-  for (const config of workspaceConfigs) {
+  for (const workspaceName of workspaceNames) {
     try {
-      await createWorkspaceForAccount({
-        accountEmail,
-        workspaceName: config.name,
-        profileName: config.profileName,
-      })
+      // No profile name: it falls back to the account's first name.
+      await createWorkspaceForAccount({ accountEmail, workspaceName })
     } catch (error) {
-      logger.error(`Failed to create workspace "${config.name}": ${error}`)
+      logger.error(`Failed to create workspace "${workspaceName}": ${error}`)
       throw error
     }
   }
@@ -183,10 +180,10 @@ async function main(): Promise<void> {
   // Multiple workspaces for testing (only when no --name provided)
   logger.info('No --name provided, creating multiple test workspaces...')
   const testWorkspaces = [
-    { name: 'Personal Projects', profileName: 'Alice Admin' },
-    { name: 'Client Work', profileName: 'Bob Builder' },
-    { name: 'Team Collaboration', profileName: 'Carol Coordinator' },
-    { name: 'Sandbox Testing', profileName: 'Dev User' },
+    'Personal Projects',
+    'Client Work',
+    'Team Collaboration',
+    'Sandbox Testing',
   ]
 
   await createMultipleWorkspaces(email, testWorkspaces)
