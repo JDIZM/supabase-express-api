@@ -5,12 +5,13 @@ import { startApp } from '@/test-support/real-app.ts'
 let ctx: Awaited<ReturnType<typeof startApp>>
 
 beforeAll(async () => {
-  vi.stubEnv('CORS_ORIGINS', 'https://app.example.com')
-  vi.stubEnv('RATE_LIMIT_MAX', '2')
-  vi.stubEnv('RATE_LIMIT_WINDOW_MINUTES', '1')
   // So each test can send from its own client address and have its own quota.
   vi.stubEnv('TRUST_PROXY', '1')
-  ctx = await startApp()
+  ctx = await startApp({
+    CORS_ORIGINS: 'https://app.example.com',
+    RATE_LIMIT_MAX: '2',
+    RATE_LIMIT_WINDOW_MINUTES: '1',
+  })
 })
 
 afterAll(async () => {

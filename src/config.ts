@@ -43,7 +43,10 @@ const prodSafeString = (message: string) =>
 // Browsers send an origin in one exact form, and CORS compares strings, so only that form is
 // accepted: no path, no trailing slash, lower-case host, no default port.
 const isOrigin = (value: string) =>
-  /^https?:/.test(value) && URL.canParse(value) && new URL(value).origin === value
+  /^https?:/.test(value) &&
+  !value.includes('*') &&
+  URL.canParse(value) &&
+  new URL(value).origin === value
 
 const boundedInt = (name: string, max: number) =>
   z.coerce
@@ -156,7 +159,7 @@ const configSchema = z.object({
       for (const entry of entries.filter((value) => !isOrigin(value))) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: `CORS_ORIGINS entry "${entry}" is not an origin, for example https://app.example.com (no path or trailing slash)`,
+          message: `CORS_ORIGINS entry "${entry}" is not an origin, for example https://app.example.com (lower case, no wildcard, path, trailing slash or default port)`,
         })
       }
     }),

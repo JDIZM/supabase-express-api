@@ -322,6 +322,9 @@ describe('parseConfig', () => {
     'https://app.example.com:443',
     'ftp://app.example.com',
     '*',
+    'https://*.example.com',
+    'http://*:3000',
+    'https://App.example.com',
   ])(
     'given CORS_ORIGINS has the entry %s, when the config loads, then startup fails naming it',
     async (entry) => {
