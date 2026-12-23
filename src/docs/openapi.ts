@@ -435,7 +435,7 @@ registry.registerPath({
   path: '/admin/accounts',
   summary: 'Invite a person and create their account (SuperAdmin only)',
   description:
-    'Supabase creates the auth user and emails an invitation link. The account takes that user id, so the person can sign in after accepting. Needs SUPABASE_SECRET_KEY.',
+    'Supabase creates the auth user and emails an invitation link. The account takes that user id. The link opens the Site URL set in Supabase, where the app lets the person choose a password. 409 when Supabase or an account already has the email. Needs SUPABASE_SECRET_KEY.',
   security: secured,
   tags: ['Admin'],
   request: { body: { content: json(AccountCreateSchema) } },

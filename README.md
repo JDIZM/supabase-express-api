@@ -58,7 +58,7 @@ This template provides a robust foundation for building scalable APIs with:
 #### Admin Routes (SuperAdmin only)
 
 - `GET /admin/accounts` - List all accounts with pagination
-- `POST /admin/accounts` - Invite a person: Supabase emails them a link to set a password, and the account takes their Supabase user id so they can sign in. Needs `SUPABASE_SECRET_KEY`. The email is stored in lower case; 409 when it is taken, in any case
+- `POST /admin/accounts` - Invite a person. Needs `SUPABASE_SECRET_KEY`. Supabase creates their user and emails an invitation; the account takes that user's id. The link signs them in and opens the Site URL set in Supabase. That must be a page of your app that lets them choose a password (`supabase.auth.updateUser({ password })`); this API has no route for it. The email is stored in lower case; 409 when Supabase or an account already has it, in any case
 - `PUT /admin/accounts/:id/role` - Update SuperAdmin status
 - `PUT /admin/accounts/:id/status` - Update account status
 - `GET /admin/workspaces` - List all workspaces with pagination
@@ -314,15 +314,15 @@ node --inspect-brk ./node_modules/.bin/tsx src/server.ts
 
    ```typescript
    // Add logpoint or breakpoint here
-   console.log("Request body:", req.body);
-   console.log("Headers:", req.headers);
+   console.log('Request body:', req.body)
+   console.log('Headers:', req.headers)
    ```
 
 3. **Database Queries**:
 
    ```typescript
    // Print the SQL of a query without running it
-   console.log("SQL:", db.select().from(accounts).toSQL());
+   console.log('SQL:', db.select().from(accounts).toSQL())
    ```
 
 4. **Hot Reload**: Keep debugger attached while making changes - tsx will restart automatically
@@ -555,11 +555,11 @@ counters. A shared store, such as Redis, is the next step once you run more than
 
 ### Supabase Keys
 
-| Variable | Purpose | Used By |
-|----------|---------|---------|
-| `DATABASE_URL` or `POSTGRES_*` | Drizzle ORM data queries and `pnpm migrate`. `DATABASE_URL` wins when set | API |
-| `SUPABASE_PUBLISHABLE_KEY` | Auth operations (getClaims, signIn) | API |
-| `SUPABASE_SECRET_KEY` | Admin operations (optional). `POST /admin/accounts` needs it to invite the person. Signup needs it to remove the auth user when the account insert fails | API |
+| Variable                       | Purpose                                                                                                                                                  | Used By |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `DATABASE_URL` or `POSTGRES_*` | Drizzle ORM data queries and `pnpm migrate`. `DATABASE_URL` wins when set                                                                                | API     |
+| `SUPABASE_PUBLISHABLE_KEY`     | Auth operations (getClaims, signIn)                                                                                                                      | API     |
+| `SUPABASE_SECRET_KEY`          | Admin operations (optional). `POST /admin/accounts` needs it to invite the person. Signup needs it to remove the auth user when the account insert fails | API     |
 
 **Key formats (2025+):**
 
@@ -572,11 +572,11 @@ This project uses `supabase.auth.getClaims()` for JWT verification instead of th
 
 **Why getClaims()?**
 
-| Old Approach | New Approach |
-|--------------|--------------|
-| `jwt.verify(token, JWT_SECRET)` | `supabase.auth.getClaims(token)` |
-| Required `SUPABASE_AUTH_JWT_SECRET` env var | No secret needed |
-| Manual dependency on `jsonwebtoken` | Built into Supabase SDK |
+| Old Approach                                | New Approach                     |
+| ------------------------------------------- | -------------------------------- |
+| `jwt.verify(token, JWT_SECRET)`             | `supabase.auth.getClaims(token)` |
+| Required `SUPABASE_AUTH_JWT_SECRET` env var | No secret needed                 |
+| Manual dependency on `jsonwebtoken`         | Built into Supabase SDK          |
 
 **How getClaims() works:**
 
@@ -599,6 +599,7 @@ This project uses `supabase.auth.getClaims()` for JWT verification instead of th
 ```
 
 **Benefits:**
+
 - ✅ No `JWT_SECRET` environment variable needed
 - ✅ Local verification with asymmetric keys (faster, no network call)
 - ✅ Uses new `SUPABASE_PUBLISHABLE_KEY` format (`sb_publishable_*`)
@@ -758,7 +759,7 @@ Two different jobs, often confused:
 on pushes to `main` and on the `released` release event (a pre-release does not run it). It applies the full migration chain to a throwaway
 `postgres:17-alpine` service container — a fresh database per run, starting
 from empty. It needs no secrets, so it also runs on forks. This is what
-catches a broken or conflicting migration *before* it reaches anything real.
+catches a broken or conflicting migration _before_ it reaches anything real.
 
 **Deployment (none).** No workflow applies migrations to a real database or
 deploys the app. This template has no environment to deploy to. When you add

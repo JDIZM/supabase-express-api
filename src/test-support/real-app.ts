@@ -74,11 +74,12 @@ vi.mock('@/services/supabase.ts', async () => {
       },
     }),
     // Signup and admin create delete a new Supabase user when its accounts insert fails: read
-    // deleteUser's calls. inviteUserByEmail returns a new user id unless a test sets the reply.
+    // deleteUser's calls. Admin create calls createUser, then inviteUserByEmail.
     getSupabaseAdmin: () => ({
       auth: {
         admin: {
           deleteUser: supabaseStub.deleteUser,
+          createUser: (attributes: { email: string }) => supabaseStub.createUser(attributes),
           inviteUserByEmail: (email: string) => supabaseStub.inviteUserByEmail(email),
         },
       },
@@ -91,12 +92,36 @@ export const supabaseStub = {
     data: {},
     error: new Error('stubbed'),
   })),
-  deleteUser: vi.fn(async (_id: string) => ({ error: null })),
+  deleteUser: vi.fn(async (id: string) => {
+    for (const [email, userId] of supabaseUsers) if (userId === id) supabaseUsers.delete(email)
+    return { error: null }
+  }),
+  // Like Supabase: a new email gets a new user id; an email it already has, confirmed or not, is
+  // refused with email_exists. A test sets other replies with mockResolvedValueOnce.
+  createUser: vi.fn(async ({ email }: { email: string }): Promise<unknown> => {
+    if (supabaseUsers.has(email)) {
+      const { AuthApiError } = await import('@supabase/supabase-js')
+      return {
+        data: { user: null },
+        error: new AuthApiError(
+          'A user with this email address has already been registered',
+          422,
+          'email_exists'
+        ),
+      }
+    }
+    const id = randomUUID()
+    supabaseUsers.set(email, id)
+    return { data: { user: { id, email } }, error: null }
+  }),
   inviteUserByEmail: vi.fn(async (email: string): Promise<unknown> => ({
-    data: { user: { id: randomUUID(), email } },
+    data: { user: { id: supabaseUsers.get(email), email } },
     error: null,
   })),
 }
+
+// Supabase users by email, for the createUser stub. deleteUser removes one.
+const supabaseUsers = new Map<string, string>()
 
 export const REJECTED_TOKEN = 'rejected-token'
 export const CORRECT_PASSWORD = 'correct-password'

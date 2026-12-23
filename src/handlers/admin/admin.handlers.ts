@@ -15,7 +15,7 @@ import { accounts, workspaceMemberships, workspaces } from '@/schema.ts'
 import { AUDIT_ACTIONS, ENTITY_TYPES, createAuditLog } from '@/services/auditLog.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { getSupabaseAdmin } from '@/services/supabase.ts'
-import { isAuthRetryableFetchError } from '@supabase/supabase-js'
+import { isAuthError, isAuthRetryableFetchError } from '@supabase/supabase-js'
 import type { DbTransaction } from '@/types/database.ts'
 import { and, eq, or, sql } from 'drizzle-orm'
 import type { Request, Response } from 'express'
@@ -84,39 +84,54 @@ export const listAllAccounts = asyncHandler(async (req: Request, res: Response):
 })
 
 /**
+ * Supabase failed. Unreachable (or answering 5xx): 503, sent here, not thrown, because errorHandler
+ * reports a thrown 5xx to Sentry. Anything else is a fault: 500, reported.
+ */
+function replySupabaseFailure(res: Response, error: unknown): void {
+  logger.error({ error }, 'Unable to invite the user with Supabase')
+  if (isAuthError(error) && isAuthRetryableFetchError(error)) {
+    const response = apiResponse.error(HttpErrors.ServiceUnavailable())
+    res.status(response.code).send(response)
+    return
+  }
+  throw new Error('Unable to invite the user with Supabase', { cause: error })
+}
+
+/**
  * POST /admin/accounts
- * Invite a person (SuperAdmin only). Supabase creates their auth user and emails them a link to
- * set a password; the account row takes that user's id, so they can sign in once they accept.
+ * Invite a person (SuperAdmin only). The account takes the id of a Supabase user that this request
+ * creates, so the person signs in to it once they accept the invitation email.
+ *
+ * Order matters. createUser refuses any email Supabase already has, confirmed or not, so the user
+ * is always new: an existing user (or one an attacker signed up with the victim's email) is never
+ * taken over or deleted. The email goes last, inside the transaction, so it is sent only for an
+ * account that is about to commit.
  */
 export const createAccountForUser = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const { email, fullName, phone, isSuperAdmin } = req.body as z.infer<typeof AccountCreateSchema>
     const accountId = requireAccountId(req)
     const normalisedEmail = email.toLowerCase()
+    const supabaseAdmin = getSupabaseAdmin()
 
-    const { data, error } = await getSupabaseAdmin().auth.admin.inviteUserByEmail(normalisedEmail)
+    const { data, error } = await supabaseAdmin.auth.admin.createUser({ email: normalisedEmail })
 
     if (error || !data?.user) {
       if (error?.code === 'email_exists' || error?.code === 'user_already_exists') {
         throw HttpErrors.Conflict('An account with this email already exists')
       }
-      if (error && isAuthRetryableFetchError(error)) {
-        // Sent here, not thrown: errorHandler reports a thrown 5xx to Sentry.
-        const response = apiResponse.error(HttpErrors.ServiceUnavailable())
-        res.status(response.code).send(response)
-        return
-      }
-      throw new Error('Unable to invite the user with Supabase', { cause: error })
+      replySupabaseFailure(res, error)
+      return
     }
 
-    const invitedUserId = data.user.id
-
-    const newAccount = await db
-      .transaction(async (tx) => {
+    const newUserId = data.user.id
+    let newAccount
+    try {
+      newAccount = await db.transaction(async (tx) => {
         const [account] = await tx
           .insert(accounts)
           .values({
-            uuid: invitedUserId,
+            uuid: newUserId,
             email: normalisedEmail,
             fullName,
             phone,
@@ -142,29 +157,36 @@ export const createAccountForUser = asyncHandler(
           },
         })
 
+        // A failed email rolls the account back: an account nobody was told about is no use.
+        const { error: inviteError } =
+          await supabaseAdmin.auth.admin.inviteUserByEmail(normalisedEmail)
+        if (inviteError) throw inviteError
+
         return account
       })
-      .catch(async (err) => {
-        // No account row means the invited user could never sign in: delete it, so a retry starts
-        // clean. If the delete fails too, the user stays and a retry answers 409.
-        try {
-          const { error: deleteError } =
-            await getSupabaseAdmin().auth.admin.deleteUser(invitedUserId)
-          if (deleteError) throw deleteError
-        } catch (cleanupError) {
-          logger.error(
-            { err: cleanupError, userId: invitedUserId },
-            'Unable to delete the invited Supabase user after a failed account insert'
-          )
-        }
-        // 23505 on the email index: an accounts row (from a seed, say) already has this email. The
-        // index decides, so two identical requests at once cannot both pass. Any other error stays
-        // a 500.
-        if (violatedUniqueConstraint(err) === 'accounts_email_lower_unique') {
-          throw HttpErrors.Conflict('An account with this email already exists')
-        }
-        throw err
-      })
+    } catch (err) {
+      // The user is this request's own (createUser made it), so deleting it is safe, and a retry
+      // starts clean. If the delete fails too, the user stays and a retry answers 409.
+      try {
+        const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(newUserId)
+        if (deleteError) throw deleteError
+      } catch (cleanupError) {
+        logger.error(
+          { err: cleanupError, userId: newUserId },
+          'Unable to delete the new Supabase user after a failed account create'
+        )
+      }
+      // 23505 on the email index: an accounts row (from a seed, say) already has this email. The
+      // index decides, so two requests at once cannot both pass.
+      if (violatedUniqueConstraint(err) === 'accounts_email_lower_unique') {
+        throw HttpErrors.Conflict('An account with this email already exists')
+      }
+      if (isAuthError(err)) {
+        replySupabaseFailure(res, err)
+        return
+      }
+      throw err
+    }
 
     const response = apiResponse.success(
       HttpStatusCode.CREATED,
