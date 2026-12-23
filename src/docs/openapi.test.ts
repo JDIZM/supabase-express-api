@@ -239,7 +239,7 @@ describe('a reply matches the schema the spec registers for it', () => {
     ['GET /workspaces', 200, () => get('/workspaces', () => owner)],
     [
       'POST /workspaces',
-      200,
+      201,
       () =>
         request(ctx.app)
           .post('/workspaces')

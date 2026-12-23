@@ -57,7 +57,7 @@ export const createWorkspace = asyncHandler(async (req: Request, res: Response):
   })
 
   const response = apiResponse.success(
-    HttpStatusCode.OK,
+    HttpStatusCode.CREATED,
     {
       workspace: result.workspace,
       profile: result.profile,

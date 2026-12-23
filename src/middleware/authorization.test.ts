@@ -49,7 +49,7 @@ describe('authentication', () => {
 })
 
 describe('workspace routes', () => {
-  it('given an account, when creating a workspace, then the caller is its admin and has a profile', async () => {
+  it('given an account, when creating a workspace, then 201 and the caller is its admin with a profile', async () => {
     const account = await createAccount(ctx.db)
 
     const res = await request(ctx.app)
@@ -57,7 +57,9 @@ describe('workspace routes', () => {
       .set('Authorization', bearer(account))
       .send({ name: 'Created' })
 
-    expect(res.status).toBe(200)
+    // 201, like the other create routes: a client can tell a new workspace from a read.
+    expect(res.status).toBe(201)
+    expect(res.body.code).toBe(201)
     const workspaceId = res.body.data.workspace.uuid
     const memberships = await ctx.db
       .select()
