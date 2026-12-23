@@ -28,9 +28,7 @@ export const createWorkspace = asyncHandler(async (req: Request, res: Response):
   const [account] = await db.select().from(accounts).where(eq(accounts.uuid, accountId)).execute()
 
   if (!account) {
-    const response = apiResponse.error(HttpErrors.NotFound('Account'))
-    res.status(response.code).send(response)
-    return
+    throw HttpErrors.NotFound('Account')
   }
 
   // Create workspace, membership, and profile in a transaction
@@ -107,9 +105,7 @@ export const fetchWorkspace = asyncHandler(async (req: Request, res: Response): 
   })
 
   if (!relations) {
-    const response = apiResponse.error(HttpErrors.NotFound('Workspace'))
-    res.status(response.code).send(response)
-    return
+    throw HttpErrors.NotFound('Workspace')
   }
 
   // Combine membership and profile data for complete member information
@@ -191,11 +187,7 @@ export const updateWorkspaceProfile = asyncHandler(
       .limit(1)
 
     if (!existingProfile) {
-      const response = apiResponse.error(
-        HttpErrors.NotFound('Your profile was not found in this workspace')
-      )
-      res.status(response.code).send(response)
-      return
+      throw HttpErrors.NotFound('Your profile was not found in this workspace')
     }
 
     // Update the profile - only the user's own profile can be updated

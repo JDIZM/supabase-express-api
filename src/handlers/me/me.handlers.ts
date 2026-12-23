@@ -34,9 +34,7 @@ export const getCurrentUser = asyncHandler(async (req: Request, res: Response): 
     .limit(1)
 
   if (!account) {
-    const response = apiResponse.error(HttpErrors.NotFound('Account'))
-    res.status(response.code).send(response)
-    return
+    throw HttpErrors.NotFound('Account')
   }
 
   // Get all workspaces where user is a member with complete info

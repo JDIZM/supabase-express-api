@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
-import express, { type NextFunction, type Request, type Response } from 'express'
+import express from 'express'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { profiles, workspaceMemberships, workspaces } from '@/schema.ts'
@@ -194,13 +194,12 @@ describe('routes outside the permissions map', () => {
   it('given a route registered without a permissions entry, when called with a token, then 403', async () => {
     const { isAuthenticated } = await import('@/middleware/isAuthenticated.ts')
     const { isAuthorized } = await import('@/middleware/isAuthorized.ts')
+    const { errorHandler } = await import('@/middleware/errorHandler.ts')
     const app = express()
     app.get('/__unregistered-test-route', isAuthenticated, isAuthorized, (_req, res) => {
       res.status(200).send('should not be reachable')
     })
-    app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-      res.status(500).send(err.message)
-    })
+    app.use(errorHandler)
 
     const res = await request(app)
       .get('/__unregistered-test-route')

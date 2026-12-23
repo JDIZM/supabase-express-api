@@ -57,10 +57,7 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
       return
     }
     // Don't expose the original error to the client. This is a security risk.
-    // We also don't want to throw errors in the handler, because they will be caught by the asyncHandler and reported to Sentry.
-    const response = apiResponse.error(HttpErrors.Unauthorized('Unable to sign up'))
-    res.status(response.code).send(response)
-    return
+    throw HttpErrors.Unauthorized('Unable to sign up')
   }
 
   const { user, session } = signedUp
@@ -120,9 +117,9 @@ export const signInWithPassword = asyncHandler(
 
       if (error) {
         // Don't expose the original error to the client. This is a security risk.
-        // We also don't want to throw errors in the handler, because they will be caught by the asyncHandler and reported to Sentry.
         logger.error({ error }, 'Unable to signInWithPassword')
         // Supabase could not be reached: the client should retry, not ask for the password again.
+        // Sent here, not thrown: errorHandler reports a thrown 5xx to Sentry.
         const response = apiResponse.error(
           isAuthRetryableFetchError(error)
             ? HttpErrors.ServiceUnavailable()
@@ -164,6 +161,7 @@ export const refreshSession = asyncHandler(async (req: Request, res: Response): 
     // The Supabase error names the cause; the client gets one generic reply.
     logger.warn({ error }, 'Unable to refresh session')
     // Supabase could not be reached: the client should retry, not sign in again.
+    // Sent here, not thrown: errorHandler reports a thrown 5xx to Sentry.
     const response = apiResponse.error(
       isAuthRetryableFetchError(error)
         ? HttpErrors.ServiceUnavailable()

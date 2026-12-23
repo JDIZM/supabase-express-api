@@ -178,9 +178,7 @@ export const updateAccountRole = asyncHandler(
       .limit(1)
 
     if (!currentAccount) {
-      const response = apiResponse.error(HttpErrors.NotFound('Account'))
-      res.status(response.code).send(response)
-      return
+      throw HttpErrors.NotFound('Account')
     }
 
     // Update account and audit log in transaction
@@ -239,9 +237,7 @@ export const updateAccountStatus = asyncHandler(
       .limit(1)
 
     if (!currentAccount) {
-      const response = apiResponse.error(HttpErrors.NotFound('Account'))
-      res.status(response.code).send(response)
-      return
+      throw HttpErrors.NotFound('Account')
     }
 
     // Update account status and audit log in transaction
