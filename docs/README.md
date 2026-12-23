@@ -1,12 +1,14 @@
 # Docs
 
-Some of these describe what the API does; one is only partly built. **The table says which is which**, and that one repeats it in a status block at the top of the file.
+Start with the [project README](../README.md). These pages have the detail.
 
-| Document | What it is |
+| Page | What it covers |
 | --- | --- |
-| [FEATURES.md](FEATURES.md) | What the API actually does today |
-| [OPENAPI_BEST_PRACTICES.md](OPENAPI_BEST_PRACTICES.md) | Conventions the generated document follows |
-| [GITHUB_ACTIONS_MIGRATIONS.md](GITHUB_ACTIONS_MIGRATIONS.md) | **Partly implemented.** `verify-migrations` runs; applying migrations to a real database does not |
+| [Database](database.md) | Tables, foreign keys, emails, migrations and sample data |
+| [Security](security.md) | Sign-in, roles, invitations, rate limits, row-level security, keys, the audit log and log redaction |
+| [Deployment](deployment.md) | Docker, production configuration, CI, migrations and releases |
+| [Debugging](debugging.md) | Debugger, logs, SQL and tokens |
+| [Upgrading](upgrading.md) | Breaking changes in each major version |
+| [OpenAPI best practices](OPENAPI_BEST_PRACTICES.md) | How to write the schemas for the generated API document |
 
-The API's own reference is the generated OpenAPI document, served at
-`/docs` in non-production environments.
+The reference for each route is the generated OpenAPI document. The app serves it at `/docs` when `NODE_ENV` is not `production`.

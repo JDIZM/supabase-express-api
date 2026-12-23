@@ -1,0 +1,52 @@
+# Upgrading
+
+This page lists the breaking changes in each major version. The [GitHub releases](https://github.com/JDIZM/supabase-express-api/releases) have the full notes.
+
+## v4.0.0
+
+Configuration:
+
+- Set `CORS_ORIGINS` in production. The list of origins in `src/cors.ts` is gone. In production the default is none, so browsers cannot call the API until you set it. See [Configuration](../README.md#configuration).
+
+API:
+
+- `POST /workspaces` answers 201, in the HTTP status and in the `code` field of the body. It was 200.
+- `POST /admin/accounts` now creates the user in Supabase and emails them an invitation. It needs `SUPABASE_SECRET_KEY`, email confirmation in Supabase and a page of your app at the Site URL. See [SuperAdmin routes](../README.md#superadmin).
+- Blank names answer 400. This applies to the name of a workspace, a profile and an account.
+
+Your own routes:
+
+- Startup fails for a signed-in route without `checkAccountStatus` before `isAuthorized`, and for `app.route(path).all(...)`. See [Adding a route](../README.md#adding-a-route).
+
+Scripts:
+
+- `pnpm dev:workspaces` is gone. Use `pnpm dev:workspace` without `--name`.
+- `pnpm dev:workspace` ignores `--role=user`. The account is always an admin of the new workspace.
+
+## v3.0.0
+
+Migration `0008` adds foreign keys and makes account emails unique in any letter case. It changes your data:
+
+- It changes every account email to lower case.
+- It deletes memberships, profiles and invitations that point at a workspace or an account that no longer exists.
+
+After it, you cannot delete an account that owns a workspace.
+
+### Before you run migration 0008
+
+The migration stops, and changes nothing, in two cases: a workspace has no owner account, or two accounts have the same email in different letter case. `pnpm migrate` then shows only exit code 1, not the reason. To find the rows, run these queries:
+
+```sql
+-- Workspaces with no owner account
+select uuid from workspaces w where not exists (select 1 from accounts a where a.uuid = w.account_id);
+
+-- Emails that more than one account has
+select lower(email) from accounts group by 1 having count(*) > 1;
+```
+
+Correct those rows, then run the migration again. Deploy the new code straight after it.
+
+## v2.0.0
+
+- `POST /workspaces/:id/members` creates an invitation, and the reply has a new shape. Before, it added an existing account at once. See [Invitations](security.md#invitations).
+- The [v2.0.0 release notes](https://github.com/JDIZM/supabase-express-api/releases/tag/v2.0.0) list the other changes to the API and to deployments.
