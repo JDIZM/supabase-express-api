@@ -23,7 +23,7 @@ export async function createDbProfile(
   }
 
   logger.info({
-    msg: `Created profile for workspace id: ${profile.workspaceId} with profileName: ${profile.name}`,
+    msg: `Created profile ${result.uuid} for workspace id: ${profile.workspaceId}`,
   })
 
   return result

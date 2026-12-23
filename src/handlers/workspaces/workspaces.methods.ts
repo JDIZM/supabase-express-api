@@ -27,7 +27,7 @@ export const createDbWorkspace = async (
     throw new Error('Unable to create workspace')
   }
 
-  logger.info({ msg: `Created workspace ${name} for ${accountId}` })
+  logger.info({ msg: `Created workspace ${result.uuid} for ${accountId}` })
 
   return result
 }

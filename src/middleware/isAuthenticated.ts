@@ -43,12 +43,8 @@ export const isAuthenticated = async (
     return next()
   }
 
+  // errorHandler logs every refusal once, at warn.
   if (!token) {
-    logger.error({
-      msg: 'isAuthenticated: A token is required for authentication',
-      routeKey,
-      routeMethod,
-    })
     throw HttpErrors.Unauthorized('A token is required')
   }
 
