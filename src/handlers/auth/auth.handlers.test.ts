@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { expect, it, vi } from 'vitest'
-import { buildApp } from '@/test-support/authorization-app.ts'
+import { buildApp } from '@/test-support/signup-app.ts'
 
 // Sentry is the outside service here: the tests read what the error handler sends to it.
 const captureException = vi.hoisted(() => vi.fn())

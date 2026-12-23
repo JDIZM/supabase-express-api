@@ -1,8 +1,12 @@
-import express from 'express'
-import type { NextFunction, Request, Response } from 'express'
+import express, {
+  type Application,
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from 'express'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { validateRequest } from '@/middleware/validateRequest.ts'
-import { buildRouterApp } from '@/test-support/route-app.ts'
 import {
   assertAllRoutesHavePermissions,
   findRoutesMissingPermissions,
@@ -24,6 +28,23 @@ const otherMiddleware = (_req: Request, _res: Response, next: NextFunction): voi
 // needs no database, so the connection is stubbed out rather than making route wiring untestable
 // without live infrastructure.
 vi.mock('@/services/db/drizzle.ts', () => ({ db: {} }))
+
+type TestRoute = {
+  method: 'get' | 'post' | 'delete'
+  path: string
+  middleware: RequestHandler[]
+}
+
+/** A bare app with exactly these routes, each ending in a handler. */
+function buildRouterApp(routes: TestRoute[]): Application {
+  const app = express()
+
+  for (const route of routes) {
+    app[route.method](route.path, ...route.middleware, (_req: Request, res: Response) => res.end())
+  }
+
+  return app
+}
 
 describe('assertAllRoutesHavePermissions', () => {
   it('reports a registered route missing a permissions entry, naming the (path, method) pair', () => {

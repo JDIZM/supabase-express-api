@@ -3,7 +3,7 @@ import express, { type Application } from 'express'
 import { vi } from 'vitest'
 
 // ---------------------------------------------------------------------------
-// Database-free setup for the signup tests (src/handlers/auth/auth.handlers.test.ts).
+// Database-free setup for the signup and login tests (src/handlers/auth/auth.handlers.test.ts).
 //
 // The REAL route wiring and middleware run with Supabase and the accounts insert faked. /signup
 // and /login are public, so no query reaches the database. Tests that need rows use
