@@ -100,11 +100,8 @@ const connection = {
   password: process.env.POSTGRES_PASSWORD || 'postgres',
 }
 
-/**
- * Create an empty database, apply every migration, then import the app against it.
- * Call once per test file (beforeAll), and call stop() in afterAll.
- */
-export async function startApp(): Promise<{ app: App; db: Db; stop: () => Promise<void> }> {
+/** Create an empty database. drop() removes it, with any connection still open. */
+export async function createDatabase() {
   const admin = new pg.Client({ ...connection, database: 'postgres' })
   try {
     await admin.connect()
@@ -121,7 +118,24 @@ export async function startApp(): Promise<{ app: App; db: Db; stop: () => Promis
   const database = `test_${randomUUID().replaceAll('-', '')}`
   await admin.query(`create database ${database}`)
 
-  const client = new pg.Client({ ...connection, database })
+  return {
+    database,
+    connection: { ...connection, database },
+    drop: async () => {
+      await admin.query(`drop database ${database} with (force)`)
+      await admin.end()
+    },
+  }
+}
+
+/**
+ * Create an empty database, apply every migration, then import the app against it.
+ * Call once per test file (beforeAll), and call stop() in afterAll.
+ */
+export async function startApp(): Promise<{ app: App; db: Db; stop: () => Promise<void> }> {
+  const { database, drop, connection: target } = await createDatabase()
+
+  const client = new pg.Client(target)
   await client.connect()
   await migrate(drizzle(client), {
     migrationsFolder: fileURLToPath(new URL('../../drizzle', import.meta.url)),
@@ -150,8 +164,7 @@ export async function startApp(): Promise<{ app: App; db: Db; stop: () => Promis
   const { rows } = await db.$client.query('select current_database() as name')
   if (rows[0]?.name !== database) {
     await db.$client.end()
-    await admin.query(`drop database ${database} with (force)`)
-    await admin.end()
+    await drop()
     throw new Error(
       `The app is connected to database "${rows[0]?.name}", not the test database "${database}". ` +
         'Import app modules inside the test (after startApp), never at the top of the file.'
@@ -163,8 +176,7 @@ export async function startApp(): Promise<{ app: App; db: Db; stop: () => Promis
     db,
     stop: async () => {
       await db.$client.end()
-      await admin.query(`drop database ${database} with (force)`)
-      await admin.end()
+      await drop()
     },
   }
 }
