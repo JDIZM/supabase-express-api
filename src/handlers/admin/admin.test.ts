@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { accounts, auditLogs } from '@/schema.ts'
-import { bearer, createAccount, startApp } from '@/test-support/real-app.ts'
+import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js'
+import { bearer, createAccount, startApp, supabaseStub } from '@/test-support/real-app.ts'
 
 // The lock tests wait up to 10s, twice in the role test, for requests to queue: past the 5s default.
 vi.setConfig({ testTimeout: 30_000 })
@@ -231,5 +232,138 @@ describe('account change audit rows', () => {
       ])
     )
     expect(changes).toHaveLength(2)
+  })
+})
+
+// An admin-created account must be one its person can sign in to: its id is the Supabase user id
+// that signs in. So the route creates a Supabase user, gives the account its id, and emails an
+// invitation last. It must never take over or delete a Supabase user it did not create.
+describe('POST /admin/accounts invites the person through Supabase', () => {
+  beforeEach(() => {
+    supabaseStub.createUser.mockClear()
+    supabaseStub.inviteUserByEmail.mockClear()
+    supabaseStub.deleteUser.mockClear()
+  })
+
+  const create = (superAdmin: string, email: string) =>
+    request(ctx.app)
+      .post('/admin/accounts')
+      .set('Authorization', bearer(superAdmin))
+      .send({ email, fullName: 'Invited' })
+
+  const accountsWith = (email: string) =>
+    ctx.db.select().from(accounts).where(eq(accounts.email, email))
+
+  const unreachable = () => ({
+    data: { user: null },
+    error: new AuthRetryableFetchError('fetch failed', 0),
+  })
+
+  it('given a new email, when a super admin creates the account, then 201, the account id is the new user id and the invitation is sent', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+    const newId = randomUUID()
+    supabaseStub.createUser.mockResolvedValueOnce({ data: { user: { id: newId } }, error: null })
+
+    const res = await create(superAdmin, 'Dana@Example.com')
+
+    expect(res.status).toBe(201)
+    expect((await accountsWith('dana@example.com')).map((row) => row.uuid)).toEqual([newId])
+    expect(supabaseStub.inviteUserByEmail).toHaveBeenCalledExactlyOnceWith('dana@example.com')
+  })
+
+  // Supabase's invite returns an existing unconfirmed user instead of refusing it, so a repeat
+  // create must stop at createUser, or its clean-up would delete the first person's login.
+  it('given an account created a moment ago, when a super admin creates it again, then 409 and the first person keeps their login', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+    await create(superAdmin, 'twice@example.com')
+
+    const res = await create(superAdmin, 'twice@example.com')
+
+    expect(res.status).toBe(409)
+    expect(supabaseStub.deleteUser).not.toHaveBeenCalled()
+    expect(await accountsWith('twice@example.com')).toHaveLength(1)
+  })
+
+  // Someone who signed up with the email but never confirmed, or an attacker who signed up first
+  // with a victim's email and their own password: the account must not take over that user.
+  it('given a Supabase user with the email that has no account, when a super admin creates the account, then 409, no account and the user is left alone', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+    await supabaseStub.createUser({ email: 'signed-up-first@example.com' })
+    supabaseStub.createUser.mockClear()
+
+    const res = await create(superAdmin, 'signed-up-first@example.com')
+
+    expect(res.status).toBe(409)
+    expect(await accountsWith('signed-up-first@example.com')).toHaveLength(0)
+    expect(supabaseStub.deleteUser).not.toHaveBeenCalled()
+    expect(supabaseStub.inviteUserByEmail).not.toHaveBeenCalled()
+  })
+
+  it('given Supabase cannot be reached, when a super admin creates the account, then 503 and no account', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+    supabaseStub.createUser.mockResolvedValueOnce(unreachable())
+
+    const res = await create(superAdmin, 'outage@example.com')
+
+    expect(res.status).toBe(503)
+    expect(await accountsWith('outage@example.com')).toHaveLength(0)
+  })
+
+  it('given any other Supabase error, when a super admin creates the account, then 500 and no account', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+    supabaseStub.createUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: new AuthApiError('Database error creating new user', 400, 'unexpected_failure'),
+    })
+
+    const res = await create(superAdmin, 'other-error@example.com')
+
+    expect(res.status).toBe(500)
+    expect(await accountsWith('other-error@example.com')).toHaveLength(0)
+  })
+
+  // An account nobody was told about is no use: a failed email undoes the account and the user.
+  it('given the invitation email fails, when a super admin creates the account, then 503, no account and the new user is deleted', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+    const newId = randomUUID()
+    supabaseStub.createUser.mockResolvedValueOnce({ data: { user: { id: newId } }, error: null })
+    supabaseStub.inviteUserByEmail.mockResolvedValueOnce(unreachable())
+
+    const res = await create(superAdmin, 'mail-down@example.com')
+
+    expect(res.status).toBe(503)
+    expect(await accountsWith('mail-down@example.com')).toHaveLength(0)
+    expect(supabaseStub.deleteUser).toHaveBeenCalledExactlyOnceWith(newId)
+  })
+
+  // The person signed up between createUser and the insert: signup saved its own row for that user.
+  // The user is theirs now, so it must not be deleted.
+  it('given signup saved a row for the new user first, when the insert fails on it, then 409 and the user is kept', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+    const signedUpId = await createAccount(ctx.db, { email: 'mid-create@example.com' })
+    supabaseStub.createUser.mockResolvedValueOnce({
+      data: { user: { id: signedUpId } },
+      error: null,
+    })
+
+    const res = await create(superAdmin, 'admin-typed@example.com')
+
+    expect(res.status).toBe(409)
+    expect(supabaseStub.deleteUser).not.toHaveBeenCalled()
+  })
+
+  // An accounts row with no Supabase user (a seed, say) blocks the insert. The new user would have
+  // no account, so it is deleted, and no invitation goes out for a link that could not work.
+  it('given an accounts row that already has the email, when a super admin creates the account, then 409, the new user is deleted and no invitation is sent', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+    await createAccount(ctx.db, { email: 'seeded@example.com' })
+    const newId = randomUUID()
+    supabaseStub.createUser.mockResolvedValueOnce({ data: { user: { id: newId } }, error: null })
+
+    const res = await create(superAdmin, 'seeded@example.com')
+
+    expect(res.status).toBe(409)
+    expect(supabaseStub.deleteUser).toHaveBeenCalledExactlyOnceWith(newId)
+    expect(supabaseStub.inviteUserByEmail).not.toHaveBeenCalled()
   })
 })

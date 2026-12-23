@@ -2,6 +2,7 @@ import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { paginate } from '@/helpers/pagination.ts'
 import { violatedUniqueConstraint } from '@/helpers/pgErrors.ts'
+import { logger } from '@/helpers/logger.ts'
 import { asyncHandler, getSingleParam, requireAccountId } from '@/helpers/request.ts'
 import type {
   AccountCreateSchema,
@@ -13,6 +14,8 @@ import type {
 import { accounts, workspaceMemberships, workspaces } from '@/schema.ts'
 import { AUDIT_ACTIONS, ENTITY_TYPES, createAuditLog } from '@/services/auditLog.ts'
 import { db } from '@/services/db/drizzle.ts'
+import { getSupabaseAdmin } from '@/services/supabase.ts'
+import { isAuthError, isAuthRetryableFetchError } from '@supabase/supabase-js'
 import type { DbTransaction } from '@/types/database.ts'
 import { and, eq, or, sql } from 'drizzle-orm'
 import type { Request, Response } from 'express'
@@ -92,21 +95,56 @@ export const listAllAccounts = asyncHandler(async (req: Request, res: Response):
 })
 
 /**
+ * Supabase failed. Unreachable (or answering 5xx): 503, sent here, not thrown, because errorHandler
+ * reports a thrown 5xx to Sentry. Anything else is a fault: 500, reported.
+ */
+function replySupabaseFailure(res: Response, error: unknown): void {
+  if (isAuthRetryableFetchError(error)) {
+    // Logged under `err`, so the message survives (a 500 thrown below is logged by errorHandler).
+    logger.error({ err: error }, 'Unable to invite the user with Supabase')
+    const response = apiResponse.error(HttpErrors.ServiceUnavailable())
+    res.status(response.code).send(response)
+    return
+  }
+  throw new Error('Unable to invite the user with Supabase', { cause: error })
+}
+
+/**
  * POST /admin/accounts
- * Create account for any user (SuperAdmin only)
+ * Invite a person (SuperAdmin only). The account takes the id of a Supabase user that this request
+ * creates, so the person signs in to it once they accept the invitation email.
+ *
+ * Order matters. createUser refuses any email Supabase already has, confirmed or not, so the user
+ * is always new: an existing user (or one an attacker signed up with the victim's email) is never
+ * taken over or deleted. The email goes last, inside the transaction, so it is sent only for an
+ * account that is about to commit.
  */
 export const createAccountForUser = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const { email, fullName, phone, isSuperAdmin } = req.body as z.infer<typeof AccountCreateSchema>
     const accountId = requireAccountId(req)
+    const normalisedEmail = email.toLowerCase()
+    const supabaseAdmin = getSupabaseAdmin()
 
-    // Create account and audit log in transaction
-    const newAccount = await db
-      .transaction(async (tx) => {
+    const { data, error } = await supabaseAdmin.auth.admin.createUser({ email: normalisedEmail })
+
+    if (error || !data?.user) {
+      if (error?.code === 'email_exists' || error?.code === 'user_already_exists') {
+        throw HttpErrors.Conflict('An account with this email already exists')
+      }
+      replySupabaseFailure(res, error)
+      return
+    }
+
+    const newUserId = data.user.id
+    let newAccount
+    try {
+      newAccount = await db.transaction(async (tx) => {
         const [account] = await tx
           .insert(accounts)
           .values({
-            email: email.toLowerCase(),
+            uuid: newUserId,
+            email: normalisedEmail,
             fullName,
             phone,
             isSuperAdmin: isSuperAdmin || false,
@@ -117,7 +155,6 @@ export const createAccountForUser = asyncHandler(
           throw new Error('Failed to create account')
         }
 
-        // Audit log the account creation
         await createAuditLog(tx, req, {
           action: AUDIT_ACTIONS.ACCOUNT_CREATED,
           entityType: ENTITY_TYPES.ACCOUNT,
@@ -132,17 +169,41 @@ export const createAccountForUser = asyncHandler(
           },
         })
 
+        // A failed email rolls the account back: an account nobody was told about is no use.
+        const { error: inviteError } =
+          await supabaseAdmin.auth.admin.inviteUserByEmail(normalisedEmail)
+        if (inviteError) throw inviteError
+
         return account
       })
-      .catch((err) => {
-        // 23505 on the email index: the email is taken, in any case. The index decides, so two
-        // identical requests at once cannot both pass a check that comes first. Any other 23505
-        // stays a 500.
-        if (violatedUniqueConstraint(err) === 'accounts_email_lower_unique') {
-          throw HttpErrors.Conflict('An account with this email already exists')
-        }
-        throw err
-      })
+    } catch (err) {
+      const violated = violatedUniqueConstraint(err)
+      // accounts_pkey: the person signed up between createUser and this insert, and signup saved
+      // its own row for this user. The user is theirs now: keep it, as signup does.
+      if (violated === 'accounts_pkey') {
+        throw HttpErrors.Conflict('An account with this email already exists')
+      }
+      // Otherwise the user is this request's own (createUser made it), so deleting it is safe, and
+      // a retry starts clean. If the delete fails too, the user stays and a retry answers 409.
+      try {
+        const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(newUserId)
+        if (deleteError) throw deleteError
+      } catch (cleanupError) {
+        logger.error(
+          { err: cleanupError, userId: newUserId },
+          'Unable to delete the new Supabase user after a failed account create'
+        )
+      }
+      // 23505 on the email index: an accounts row (from a seed, say) already has this email.
+      if (violated === 'accounts_email_lower_unique') {
+        throw HttpErrors.Conflict('An account with this email already exists')
+      }
+      if (isAuthError(err)) {
+        replySupabaseFailure(res, err)
+        return
+      }
+      throw err
+    }
 
     const response = apiResponse.success(
       HttpStatusCode.CREATED,

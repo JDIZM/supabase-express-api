@@ -94,7 +94,7 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
       }
     }
     // A repeat signup of a user who has not confirmed yet: this user's own row exists. Any other
-    // conflict (a row made by an admin or a seed for this email) leaves a user who cannot sign in.
+    // conflict (a row made by a seed for this email) leaves a user who cannot sign in.
     if (violated === 'accounts_pkey') {
       replySignupReceived()
       return

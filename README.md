@@ -58,7 +58,7 @@ This template provides a robust foundation for building scalable APIs with:
 #### Admin Routes (SuperAdmin only)
 
 - `GET /admin/accounts` - List all accounts with pagination
-- `POST /admin/accounts` - Create an account (the email is stored in lower case; 409 when it is taken, in any case)
+- `POST /admin/accounts` - Invite a person. Needs `SUPABASE_SECRET_KEY`. Supabase creates their user and emails an invitation; the account takes that user's id. The link signs them in and opens the Site URL set in Supabase. That must be a page of your app that lets them choose a password (`supabase.auth.updateUser({ password })`); this API has no route for it. Email confirmation must be on in Supabase, or anyone who knows the email can take the account before the person accepts. If the link expires, the person can use a Supabase password reset for that email; creating again answers 409. The email is stored in lower case; 409 when Supabase or an account already has it, in any case
 - `PUT /admin/accounts/:id/role` - Update SuperAdmin status
 - `PUT /admin/accounts/:id/status` - Update account status
 - `GET /admin/workspaces` - List all workspaces with pagination
@@ -559,7 +559,7 @@ counters. A shared store, such as Redis, is the next step once you run more than
 |----------|---------|---------|
 | `DATABASE_URL` or `POSTGRES_*` | Drizzle ORM data queries and `pnpm migrate`. `DATABASE_URL` wins when set | API |
 | `SUPABASE_PUBLISHABLE_KEY` | Auth operations (getClaims, signIn) | API |
-| `SUPABASE_SECRET_KEY` | Admin operations (optional). Signup needs it to remove the auth user when the account insert fails | API |
+| `SUPABASE_SECRET_KEY` | Admin operations (optional). `POST /admin/accounts` needs it to invite the person. Signup needs it to remove the auth user when the account insert fails | API |
 
 **Key formats (2025+):**
 

@@ -433,8 +433,9 @@ registry.registerPath({
 registry.registerPath({
   method: 'post',
   path: '/admin/accounts',
-  summary: 'Create account for user (SuperAdmin only)',
-  description: 'Create a new account for an existing user',
+  summary: 'Invite a person and create their account (SuperAdmin only)',
+  description:
+    'Supabase creates the auth user and emails an invitation link. The account takes that user id. The link opens the Site URL set in Supabase, where the app lets the person choose a password. Email confirmation must be on in Supabase, or anyone who knows the email can take the account before the person accepts. 409 when Supabase or an account already has the email. Needs SUPABASE_SECRET_KEY.',
   security: secured,
   tags: ['Admin'],
   request: { body: { content: json(AccountCreateSchema) } },
@@ -444,6 +445,7 @@ registry.registerPath({
     ...signedIn,
     ...superAdminOnly,
     409: failure('An account with this email already exists'),
+    503: unavailable,
   },
 })
 
