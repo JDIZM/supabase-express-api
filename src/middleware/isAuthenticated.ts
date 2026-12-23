@@ -3,12 +3,11 @@ import { HttpErrors } from '@/helpers/Http.ts'
 import type { Route } from '@/helpers/index.ts'
 import { logger, permissions } from '@/helpers/index.ts'
 import type { Method } from '@/helpers/permissions.ts'
-import { apiResponse } from '@/helpers/response.ts'
 import type { NextFunction, Request, Response } from 'express'
 
 export const isAuthenticated = async (
   req: Request,
-  res: Response,
+  _res: Response,
   next: NextFunction
 ): Promise<void> => {
   const authHeader = req.headers['authorization']
@@ -50,9 +49,7 @@ export const isAuthenticated = async (
       routeKey,
       routeMethod,
     })
-    const response = apiResponse.error(HttpErrors.Unauthorized('A token is required'))
-    res.status(response.code).send(response)
-    return
+    throw HttpErrors.Unauthorized('A token is required')
   }
 
   try {
@@ -73,9 +70,6 @@ export const isAuthenticated = async (
 
     return next()
   } catch {
-    const response = apiResponse.error(HttpErrors.InvalidToken())
-
-    res.status(response.code).send(response)
-    return
+    throw HttpErrors.InvalidToken()
   }
 }

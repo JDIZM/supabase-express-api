@@ -1,45 +1,34 @@
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
-import { asyncHandler } from '@/helpers/request.ts'
-import {
-  accounts,
-  profileInsertSchema,
-  profiles,
-  workspaceMemberships,
-  workspaces,
-} from '@/schema.ts'
+import { asyncHandler, requireAccountId, requireWorkspaceId } from '@/helpers/request.ts'
+import type {
+  ProfileUpdateSchema,
+  WorkspaceCreateSchema,
+  WorkspaceOwnerUpdateSchema,
+} from '@/request-schemas.ts'
+import { accounts, profiles, workspaceMemberships, workspaces } from '@/schema.ts'
 import { AUDIT_ACTIONS, ENTITY_TYPES, createAuditLog } from '@/services/auditLog.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { and, eq } from 'drizzle-orm'
 import type { Request, Response } from 'express'
+import type { z } from 'zod'
 import { createMembership } from '../memberships/memberships.methods.ts'
 import { createDbProfile } from '../profiles/profiles.methods.ts'
 import { assertActsAsOwner, createDbWorkspace, lockWorkspace } from './workspaces.methods.ts'
-
-// Request schemas, used by validateRequest in src/routes/index.ts.
-export const updateProfileBody = profileInsertSchema.pick({ name: true })
 
 /**
  * Creates a new workspace for the current account and
  * creates a workspace membership for the account with an admin role.
  */
 export const createWorkspace = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const { name, description, profileName } = req.body
-  const { accountId } = req
-
-  if (!accountId) {
-    const response = apiResponse.error(HttpErrors.MissingParameter('Account ID'))
-    res.status(response.code).send(response)
-    return
-  }
+  const { name, description, profileName } = req.body as z.infer<typeof WorkspaceCreateSchema>
+  const accountId = requireAccountId(req)
 
   // Get account info first (outside transaction)
   const [account] = await db.select().from(accounts).where(eq(accounts.uuid, accountId)).execute()
 
   if (!account) {
-    const response = apiResponse.error(HttpErrors.NotFound('Account'))
-    res.status(response.code).send(response)
-    return
+    throw HttpErrors.NotFound('Account')
   }
 
   // Create workspace, membership, and profile in a transaction
@@ -85,17 +74,7 @@ export const createWorkspace = asyncHandler(async (req: Request, res: Response):
 })
 
 export const fetchWorkspace = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  // req.workspaceId is set by isAuthorized on this (workspace-scoped) route, and is guaranteed to
-  // agree with req.params.id by the time a handler runs (a disagreeing header was already
-  // rejected with 400) — read it here so the handler and the authorization check always agree on
-  // which workspace is in play.
-  const workspaceId = req.workspaceId
-
-  if (!workspaceId) {
-    const response = apiResponse.error(HttpErrors.MissingParameter('Workspace ID'))
-    res.status(response.code).send(response)
-    return
-  }
+  const workspaceId = requireWorkspaceId(req)
 
   const equals = eq(workspaces.uuid, workspaceId)
 
@@ -126,9 +105,7 @@ export const fetchWorkspace = asyncHandler(async (req: Request, res: Response): 
   })
 
   if (!relations) {
-    const response = apiResponse.error(HttpErrors.NotFound('Workspace'))
-    res.status(response.code).send(response)
-    return
+    throw HttpErrors.NotFound('Workspace')
   }
 
   // Combine membership and profile data for complete member information
@@ -167,13 +144,7 @@ export const fetchWorkspace = asyncHandler(async (req: Request, res: Response): 
 
 export const fetchWorkspacesByAccountId = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const { accountId } = req
-
-    if (!accountId) {
-      const response = apiResponse.error(HttpErrors.MissingParameter('Account ID'))
-      res.status(response.code).send(response)
-      return
-    }
+    const accountId = requireAccountId(req)
 
     // The workspaces the caller belongs to, whoever created them.
     const result = await db
@@ -201,22 +172,9 @@ export const fetchWorkspacesByAccountId = asyncHandler(
  */
 export const updateWorkspaceProfile = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    // See fetchWorkspace above: req.workspaceId is the resolved, isAuthorized-verified id.
-    const workspaceId = req.workspaceId
-    const { accountId } = req
-    const { name } = req.body
-
-    if (!workspaceId) {
-      const response = apiResponse.error(HttpErrors.MissingParameter('Workspace ID'))
-      res.status(response.code).send(response)
-      return
-    }
-
-    if (!accountId) {
-      const response = apiResponse.error(HttpErrors.Unauthorized('Account ID is required'))
-      res.status(response.code).send(response)
-      return
-    }
+    const workspaceId = requireWorkspaceId(req)
+    const accountId = requireAccountId(req)
+    const { name } = req.body as z.infer<typeof ProfileUpdateSchema>
 
     const validatedName = name.trim()
 
@@ -229,11 +187,7 @@ export const updateWorkspaceProfile = asyncHandler(
       .limit(1)
 
     if (!existingProfile) {
-      const response = apiResponse.error(
-        HttpErrors.NotFound('Your profile was not found in this workspace')
-      )
-      res.status(response.code).send(response)
-      return
+      throw HttpErrors.NotFound('Your profile was not found in this workspace')
     }
 
     // Update the profile - only the user's own profile can be updated
@@ -265,33 +219,14 @@ export const updateWorkspaceProfile = asyncHandler(
  * Requires: Admin role in the workspace, and being the owner or a super admin
  */
 export const deleteWorkspace = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  // See fetchWorkspace above: req.workspaceId is the resolved, isAuthorized-verified id.
-  const workspaceId = req.workspaceId
-
-  if (!workspaceId) {
-    const response = apiResponse.error(HttpErrors.MissingParameter('Workspace ID'))
-    res.status(response.code).send(response)
-    return
-  }
-
-  // Get workspace info
-  const [workspace] = await db
-    .select()
-    .from(workspaces)
-    .where(eq(workspaces.uuid, workspaceId))
-    .limit(1)
-
-  if (!workspace) {
-    const response = apiResponse.error(HttpErrors.NotFound('Workspace'))
-    res.status(response.code).send(response)
-    return
-  }
+  const workspaceId = requireWorkspaceId(req)
+  const accountId = requireAccountId(req)
 
   // Delete workspace and all related data in transaction
-  await db.transaction(async (tx) => {
+  const workspace = await db.transaction(async (tx) => {
     const locked = await lockWorkspace(tx, workspaceId)
 
-    await assertActsAsOwner(tx, workspaceId, locked.accountId, req.accountId)
+    await assertActsAsOwner(tx, workspaceId, locked.accountId, accountId)
 
     // Delete the workspace
     await tx.delete(workspaces).where(eq(workspaces.uuid, workspaceId))
@@ -302,14 +237,16 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
         action: AUDIT_ACTIONS.WORKSPACE_DELETED,
         entityType: ENTITY_TYPES.WORKSPACE,
         entityId: workspaceId,
-        actorId: req.accountId!,
+        actorId: accountId,
         workspaceId,
-        details: { name: workspace.name },
+        details: { name: locked.name },
       },
       req,
       undefined,
       tx
     )
+
+    return locked
   })
 
   const response = apiResponse.success(
@@ -331,20 +268,14 @@ export const deleteWorkspace = asyncHandler(async (req: Request, res: Response):
  */
 export const transferWorkspaceOwner = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    // See fetchWorkspace above: req.workspaceId is the resolved, isAuthorized-verified id.
-    const workspaceId = req.workspaceId
-    const { accountId: newOwnerId } = req.body as { accountId: string }
-
-    if (!workspaceId) {
-      const response = apiResponse.error(HttpErrors.MissingParameter('Workspace ID'))
-      res.status(response.code).send(response)
-      return
-    }
+    const workspaceId = requireWorkspaceId(req)
+    const accountId = requireAccountId(req)
+    const { accountId: newOwnerId } = req.body as z.infer<typeof WorkspaceOwnerUpdateSchema>
 
     const workspace = await db.transaction(async (tx) => {
       const locked = await lockWorkspace(tx, workspaceId)
 
-      await assertActsAsOwner(tx, workspaceId, locked.accountId, req.accountId)
+      await assertActsAsOwner(tx, workspaceId, locked.accountId, accountId)
 
       const [target] = await tx
         .select({ accountId: workspaceMemberships.accountId })
@@ -375,7 +306,7 @@ export const transferWorkspaceOwner = asyncHandler(
             action: AUDIT_ACTIONS.WORKSPACE_OWNER_TRANSFERRED,
             entityType: ENTITY_TYPES.WORKSPACE,
             entityId: workspaceId,
-            actorId: req.accountId!,
+            actorId: accountId,
             targetId: newOwnerId,
             workspaceId,
             details: { previousOwnerId: locked.accountId },

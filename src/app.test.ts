@@ -7,7 +7,7 @@ import { bearer, createAccount, createWorkspace, startApp } from '@/test-support
 
 // Sentry is the outside service here: the tests read what the app sends to it.
 const captureException = vi.hoisted(() => vi.fn())
-vi.mock('@sentry/node', () => ({ captureException, init: vi.fn() }))
+vi.mock('@sentry/node', () => ({ captureException, init: vi.fn(), expressIntegration: vi.fn() }))
 
 let ctx: Awaited<ReturnType<typeof startApp>>
 

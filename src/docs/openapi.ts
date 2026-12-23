@@ -4,55 +4,44 @@ import { OpenAPIRegistry, OpenApiGeneratorV3 } from '@asteasolutions/zod-to-open
 import { z } from 'zod'
 import {
   AccountCreateSchema,
-  AccountResponseDataSchema,
-  AccountSchema,
   AccountStatusUpdateSchema,
-  // Standardized response patterns
-  AccountsWithPaginationDataSchema,
   AdminMembershipQuerySchema,
-  // Query schemas
   AdminPaginationQuerySchema,
   AdminRoleUpdateSchema,
   AuditLogQuerySchema,
   AuditLogStatsQuerySchema,
+  InvitationAcceptSchema,
+  InvitationCreateSchema,
+  InvitationParamsSchema,
+  LoginRequestSchema,
+  MemberRoleUpdateSchema,
+  ProfileUpdateSchema,
+  RefreshRequestSchema,
+  SignupRequestSchema,
+  UuidParamOnlySchema,
+  UuidParamsWithMemberSchema,
+  WorkspaceCreateSchema,
+  WorkspaceOwnerUpdateSchema,
+} from '@/request-schemas.ts'
+import {
+  AccountResponseDataSchema,
+  AccountsWithPaginationDataSchema,
   AuditLogStatsSchema,
-  AuditLogWithDetailsSchema,
   AuditLogsWithPaginationDataSchema,
   AuthTokenDataSchema,
   CreateWorkspaceDataSchema,
   ErrorResponseSchema,
   HealthSchema,
-  // Request schemas
-  LoginRequestSchema,
-  RefreshRequestSchema,
-  InvitationAcceptSchema,
-  InvitationCreateSchema,
   InvitationSchema,
-  MemberRoleUpdateSchema,
   MembershipResponseDataSchema,
   MembershipSchema,
-  MembershipWithDetailsSchema,
   MembershipsWithPaginationDataSchema,
-  PaginationSchema,
   ProfileResponseDataSchema,
   ProfileSchema,
-  ProfileUpdateSchema,
-  SignupRequestSchema,
-  // Simple reference schemas
-  SimpleAccountSchema,
-  SimpleWorkspaceSchema,
   SuccessResponseSchema,
   UserProfileDataSchema,
-  UserWorkspaceInfoSchema,
-  // Parameter schemas
-  UuidParamOnlySchema,
-  UuidParamsWithMemberSchema,
-  WorkspaceCreateSchema,
   WorkspaceHeaderSchema,
-  // Complex composite schemas
-  WorkspaceMemberSchema,
   WorkspaceMembersDataSchema,
-  WorkspaceOwnerUpdateSchema,
   WorkspaceSchema,
   WorkspaceWithMembersDataSchema,
   WorkspacesWithPaginationDataSchema,
@@ -60,58 +49,6 @@ import {
 
 // Exported so the drift test can read the schema each route registers.
 export const registry = new OpenAPIRegistry()
-
-// Register all schemas
-registry.register('Account', AccountSchema)
-registry.register('AccountCreate', AccountCreateSchema)
-registry.register('Workspace', WorkspaceSchema)
-registry.register('WorkspaceCreate', WorkspaceCreateSchema)
-registry.register('Profile', ProfileSchema)
-registry.register('ProfileUpdate', ProfileUpdateSchema)
-registry.register('Membership', MembershipSchema)
-registry.register('InvitationCreate', InvitationCreateSchema)
-registry.register('InvitationAccept', InvitationAcceptSchema)
-registry.register('Invitation', InvitationSchema)
-registry.register('SuccessResponse', SuccessResponseSchema)
-registry.register('ErrorResponse', ErrorResponseSchema)
-registry.register('Pagination', PaginationSchema)
-registry.register('AuditLogStats', AuditLogStatsSchema)
-registry.register('Health', HealthSchema)
-
-// Register request schemas
-registry.register('LoginRequest', LoginRequestSchema)
-registry.register('RefreshRequest', RefreshRequestSchema)
-registry.register('SignupRequest', SignupRequestSchema)
-registry.register('MemberRoleUpdate', MemberRoleUpdateSchema)
-registry.register('WorkspaceOwnerUpdate', WorkspaceOwnerUpdateSchema)
-registry.register('AdminRoleUpdate', AdminRoleUpdateSchema)
-registry.register('AccountStatusUpdate', AccountStatusUpdateSchema)
-
-// Register response data schemas
-registry.register('AccountResponseData', AccountResponseDataSchema)
-registry.register('ProfileResponseData', ProfileResponseDataSchema)
-registry.register('MembershipResponseData', MembershipResponseDataSchema)
-registry.register('AuthTokenData', AuthTokenDataSchema)
-
-// Register complex composite schemas
-registry.register('WorkspaceMember', WorkspaceMemberSchema)
-registry.register('UserWorkspaceInfo', UserWorkspaceInfoSchema)
-registry.register('WorkspaceWithMembersData', WorkspaceWithMembersDataSchema)
-registry.register('WorkspaceMembersData', WorkspaceMembersDataSchema)
-registry.register('CreateWorkspaceData', CreateWorkspaceDataSchema)
-registry.register('UserProfileData', UserProfileDataSchema)
-
-// Register simple reference schemas
-registry.register('SimpleAccount', SimpleAccountSchema)
-registry.register('SimpleWorkspace', SimpleWorkspaceSchema)
-
-// Register standardized response patterns
-registry.register('AccountsWithPaginationData', AccountsWithPaginationDataSchema)
-registry.register('WorkspacesWithPaginationData', WorkspacesWithPaginationDataSchema)
-registry.register('AuditLogWithDetails', AuditLogWithDetailsSchema)
-registry.register('AuditLogsWithPaginationData', AuditLogsWithPaginationDataSchema)
-registry.register('MembershipWithDetails', MembershipWithDetailsSchema)
-registry.register('MembershipsWithPaginationData', MembershipsWithPaginationDataSchema)
 
 // Security scheme for JWT Bearer token
 registry.registerComponent('securitySchemes', 'bearerAuth', {
@@ -437,7 +374,7 @@ registry.registerPath({
   security: secured,
   tags: ['Members'],
   request: {
-    params: z.object({ id: z.uuid(), invitationId: z.uuid() }),
+    params: InvitationParamsSchema,
     headers: WorkspaceHeaderSchema,
   },
   responses: {

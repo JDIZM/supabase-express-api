@@ -105,27 +105,18 @@ UuidParamOnlySchema, WorkspaceHeaderSchema;
 SimpleAccountSchema, SimpleWorkspaceSchema;
 ```
 
-### Registration Pattern
+### Naming Pattern
 
-```typescript
-// Group registrations by category
-// Register core entities
-registry.register("Account", AccountSchema);
-registry.register("Workspace", WorkspaceSchema);
+`.openapi("Name")` on a schema is all it needs: the generator adds every named schema that a route
+uses to `components`. Do not call `registry.register` for it.
 
-// Register parameter schemas
-registry.register("UuidParamOnly", UuidParamOnlySchema);
-registry.register("WorkspaceHeader", WorkspaceHeaderSchema);
-
-// Register request schemas
-registry.register("LoginRequest", LoginRequestSchema);
-registry.register("SignupRequest", SignupRequestSchema);
-```
+Request bodies, params and queries go in `src/request-schemas.ts`, so validation and the spec read
+the same object. Reply schemas go in `src/docs/openapi-schemas.ts`.
 
 ### Route Definition Pattern
 
 ```typescript
-// Use registered schemas instead of inline definitions
+// Use named schemas instead of inline definitions
 registry.registerPath({
   method: "post",
   path: "/login",
@@ -133,7 +124,7 @@ registry.registerPath({
     body: {
       content: {
         "application/json": {
-          schema: LoginRequestSchema // ✅ Registered schema
+          schema: LoginRequestSchema // ✅ Named schema
         }
       }
     }
@@ -143,7 +134,7 @@ registry.registerPath({
       content: {
         "application/json": {
           schema: SuccessResponseSchema.extend({
-            data: AuthTokenDataSchema // ✅ Registered schema
+            data: AuthTokenDataSchema // ✅ Named schema
           })
         }
       }
@@ -160,16 +151,16 @@ registry.registerPath({
 2. Group similar patterns together
 3. Count usage frequency of each pattern
 
-### Phase 2: Create Registered Schemas
+### Phase 2: Create Named Schemas
 
-1. Extract common patterns to registered schemas
+1. Extract common patterns to named schemas
 2. Use descriptive, consistent naming
 3. Add proper OpenAPI metadata
 
 ### Phase 3: Replace Inline Definitions
 
 1. Start with most frequently used patterns
-2. Update route definitions to use registered schemas
+2. Update route definitions to use named schemas
 3. Verify with TypeScript checks and tests
 
 ### Phase 4: Optimize and Standardize
@@ -192,5 +183,5 @@ registry.registerPath({
 - **CI/CD**: Validate OpenAPI spec in build pipeline
 - **Documentation**: Auto-generate API docs from schemas
 - **Testing**: Use schemas for request/response validation
-- **Drift test**: `src/docs/openapi.test.ts` fails when a route is missing from the spec, the spec lists a route nothing serves, a route's middleware errors are not listed, or a reply no longer parses with its registered schema. The reply check covers only the routes listed in `cases`: add a case when you add or change a reply.
+- **Drift test**: `src/docs/openapi.test.ts` fails when a route is missing from the spec, the spec lists a route nothing serves, a route's middleware errors are not listed, or a reply no longer parses with its spec schema. The reply check covers only the routes listed in `cases`: add a case when you add or change a reply.
 - **Monitoring**: Track schema compliance in production

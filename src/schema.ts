@@ -13,10 +13,6 @@ import {
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm/relations'
 import { createInsertSchema, createSelectSchema, createUpdateSchema } from 'drizzle-zod'
-import { z } from 'zod'
-
-// Validate UUID - direct validator for UUID strings
-export const uuidSchema = z.uuid()
 
 // Account status enum
 export const AccountStatus = {
@@ -119,7 +115,6 @@ export const profileRelations = relations(profiles, ({ one }) => ({
 export const profileInsertSchema = createInsertSchema(profiles)
 export const profileSelectSchema = createSelectSchema(profiles)
 
-export type ProfileInsertType = InferInsertModel<typeof profiles>
 export type ProfileSelectType = InferSelectModel<typeof profiles>
 
 export const workspaceMemberships = pgTable(
@@ -152,7 +147,6 @@ export const workspaceMembershipsRelations = relations(workspaceMemberships, ({ 
   }),
 }))
 
-export const workspaceMembershipInsertSchema = createInsertSchema(workspaceMemberships)
 export const workspaceMembershipSelectSchema = createSelectSchema(workspaceMemberships)
 
 export type WorkspaceMembershipInsertType = InferInsertModel<typeof workspaceMemberships>

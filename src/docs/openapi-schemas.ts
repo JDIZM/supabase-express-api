@@ -3,11 +3,8 @@ import { z } from 'zod'
 import {
   accountSelectSchema,
   workspaceSelectSchema,
-  workspaceInsertSchema,
   profileSelectSchema,
-  profileInsertSchema,
   workspaceMembershipSelectSchema,
-  workspaceMembershipInsertSchema,
   auditLogSelectSchema,
   workspaceInvitationSelectSchema,
 } from '@/schema.ts'
@@ -27,31 +24,10 @@ export const AccountSchema = z
   .extend({ createdAt: timestamp })
   .openapi('Account')
 
-// The body POST /admin/accounts reads
-export const AccountCreateSchema = z
-  .object({
-    email: z.email().describe('Email of the new account'),
-    fullName: z.string().min(1).describe('Full name'),
-    phone: z.string().max(256).optional().describe('Phone number'),
-    isSuperAdmin: z.boolean().optional().describe('Create a SuperAdmin. Defaults to false'),
-  })
-  .openapi('AccountCreate')
-
 export const WorkspaceSchema = z
   .object(workspaceSelectSchema.shape)
   .extend({ createdAt: timestamp })
   .openapi('Workspace')
-
-export const WorkspaceCreateSchema = z
-  .object(workspaceInsertSchema.shape)
-  .pick({ name: true, description: true })
-  .extend({
-    profileName: z
-      .string()
-      .optional()
-      .describe("Name of the creator's profile. Defaults to the account's full name"),
-  })
-  .openapi('WorkspaceCreate')
 
 export const ProfileSchema = z
   .object(profileSelectSchema.shape)
@@ -62,34 +38,12 @@ export const MembershipSchema = z
   .object(workspaceMembershipSelectSchema.shape)
   .openapi('Membership')
 
-// Custom schemas for API operations (not direct DB operations)
-// Use drizzle-zod as foundation but customize for API needs
-export const InvitationCreateSchema = z
-  .object({
-    email: z.email().describe('Email of the person to invite'),
-    role: z
-      .object(workspaceMembershipInsertSchema.shape)
-      .shape.role.describe('Role in the workspace once they accept'),
-  })
-  .openapi('InvitationCreate')
-
-export const InvitationAcceptSchema = z
-  .object({
-    token: z.string().min(1).describe('The token returned when the invitation was created'),
-  })
-  .openapi('InvitationAccept')
-
 // What an admin sees: the token hash and internal ids stay out.
 export const InvitationSchema = z
   .object(workspaceInvitationSelectSchema.shape)
   .omit({ tokenHash: true, workspaceId: true, createdBy: true })
   .extend({ createdAt: timestamp, expiresAt: z.iso.datetime() })
   .openapi('Invitation')
-
-export const ProfileUpdateSchema = z
-  .object(profileInsertSchema.shape)
-  .pick({ name: true })
-  .openapi('ProfileUpdate')
 
 // Response schemas - matches actual gatewayResponse helper output
 export const SuccessResponseSchema = z
@@ -156,13 +110,7 @@ export const AuditLogStatsSchema = z
   })
   .openapi('AuditLogStats')
 
-// Common parameter schemas
-export const UuidParamOnlySchema = z
-  .object({
-    id: z.uuid().describe('UUID identifier'),
-  })
-  .openapi('UuidParamOnly')
-
+// Request headers. Bodies, params and queries are in src/request-schemas.ts.
 export const WorkspaceHeaderSchema = z
   .object({
     'x-workspace-id': z
@@ -173,61 +121,6 @@ export const WorkspaceHeaderSchema = z
       ),
   })
   .openapi('WorkspaceHeader')
-
-export const UuidParamsWithMemberSchema = z
-  .object({
-    id: z.uuid().describe('Workspace ID'),
-    memberId: z.uuid().describe('Member ID'),
-  })
-  .openapi('UuidParamsWithMember')
-
-// Authentication request schemas
-export const LoginRequestSchema = z
-  .object({
-    email: z.email().describe('User email address'),
-    password: z.string().min(6).describe('User password'),
-  })
-  .openapi('LoginRequest')
-
-export const RefreshRequestSchema = z
-  .object({
-    refreshToken: z.string().min(1).describe('The refresh token from login or the last refresh'),
-  })
-  .openapi('RefreshRequest')
-
-export const SignupRequestSchema = z
-  .object({
-    email: z.email().describe('User email address'),
-    password: z.string().min(6).describe('User password'),
-    fullName: z.string().min(1).describe('User full name'),
-    phone: z.string().max(256).optional().describe('User phone number'),
-  })
-  .openapi('SignupRequest')
-
-// Role update schemas
-export const MemberRoleUpdateSchema = z
-  .object({
-    role: z.enum(['admin', 'user']).describe('New role for the member'),
-  })
-  .openapi('MemberRoleUpdate')
-
-export const WorkspaceOwnerUpdateSchema = z
-  .object({
-    accountId: z.uuid().describe('The account of an active admin of this workspace'),
-  })
-  .openapi('WorkspaceOwnerUpdate')
-
-export const AdminRoleUpdateSchema = z
-  .object({
-    isSuperAdmin: z.boolean().describe('Whether the account should be a SuperAdmin'),
-  })
-  .openapi('AdminRoleUpdate')
-
-export const AccountStatusUpdateSchema = z
-  .object({
-    status: z.enum(['active', 'inactive', 'suspended']).describe('New account status'),
-  })
-  .openapi('AccountStatusUpdate')
 
 // Common response data schemas
 export const AccountResponseDataSchema = z
@@ -331,43 +224,6 @@ export const UserProfileDataSchema = z
     workspaceCount: z.number().describe('Total number of user workspaces'),
   })
   .openapi('UserProfileData')
-
-// Admin query filters
-export const AdminPaginationQuerySchema = z
-  .object({
-    page: z.number().int().positive().default(1).describe('Page number for pagination'),
-    limit: z.number().int().min(1).max(100).default(20).describe('Number of items per page'),
-  })
-  .openapi('AdminPaginationQuery')
-
-export const AdminMembershipQuerySchema = z
-  .object({
-    page: z.number().int().positive().default(1).describe('Page number for pagination'),
-    limit: z.number().int().min(1).max(100).default(20).describe('Number of items per page'),
-    workspaceId: z.uuid().optional().describe('Filter by workspace ID'),
-    accountId: z.uuid().optional().describe('Filter by account ID'),
-  })
-  .openapi('AdminMembershipQuery')
-
-export const AuditLogQuerySchema = z
-  .object({
-    page: z.number().int().positive().default(1).describe('Page number for pagination'),
-    limit: z.number().int().min(1).max(100).default(50).describe('Number of items per page'),
-    action: z.string().optional().describe('Filter by action type'),
-    entityType: z.string().optional().describe('Filter by entity type'),
-    actorId: z.uuid().optional().describe('Filter by actor ID'),
-    entityId: z.uuid().optional().describe('Filter by entity ID'),
-    workspaceId: z.uuid().optional().describe('Filter by workspace ID'),
-    startDate: z.string().optional().describe('Filter by start date (ISO 8601)'),
-    endDate: z.string().optional().describe('Filter by end date (ISO 8601)'),
-  })
-  .openapi('AuditLogQuery')
-
-export const AuditLogStatsQuerySchema = z
-  .object({
-    days: z.number().int().min(1).max(365).default(30).describe('Number of days to analyze'),
-  })
-  .openapi('AuditLogStatsQuery')
 
 // Standardized success response patterns
 export const AccountsWithPaginationDataSchema = z

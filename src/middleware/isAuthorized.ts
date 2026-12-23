@@ -1,5 +1,5 @@
 import { checkMembership } from '@/handlers/memberships/memberships.methods.ts'
-import { HttpError, HttpErrors } from '@/helpers/Http.ts'
+import { HttpErrors } from '@/helpers/Http.ts'
 import type { Route } from '@/helpers/index.ts'
 import { logger, permissions } from '@/helpers/index.ts'
 import { getSingleParam } from '@/helpers/request.ts'
@@ -9,8 +9,8 @@ import {
   ROLES,
   type Method,
 } from '@/helpers/permissions.ts'
-import { apiResponse } from '@/helpers/response.ts'
-import { accounts, uuidSchema } from '@/schema.ts'
+import { uuidSchema } from '@/request-schemas.ts'
+import { accounts } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { eq } from 'drizzle-orm'
 import type { NextFunction, Request, Response } from 'express'
@@ -54,161 +54,140 @@ function resolveWorkspaceId(
 // reference equality — reference equality can silently disagree if this module is ever resolved
 // as more than one instance (eg. differing import specifiers under some loaders/bundlers).
 export const isAuthorized = markAsAuthorizationGuard(
-  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const { accountId } = req
+  async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+    const { accountId } = req
 
-      const routeMethod = req.method as Method
-      const routeKey = (req.baseUrl + req.route.path) as Route
+    const routeMethod = req.method as Method
+    const routeKey = (req.baseUrl + req.route.path) as Route
 
-      // Resolve the single workspace id this request is authorized against. Handlers act on
-      // req.params.id; membership must be checked against that SAME id, not independently against
-      // whatever the x-workspace-id header claims. A disagreeing header is rejected outright.
-      const resolved = resolveWorkspaceId(req, routeKey)
+    // Resolve the single workspace id this request is authorized against. Handlers act on
+    // req.params.id; membership must be checked against that SAME id, not independently against
+    // whatever the x-workspace-id header claims. A disagreeing header is rejected outright.
+    const resolved = resolveWorkspaceId(req, routeKey)
 
-      if (!resolved.ok) {
-        logger.error(
-          { routeKey, routeMethod, paramId: req.params?.id, header: req.get('x-workspace-id') },
-          'isAuthorized: workspace id in path and x-workspace-id header disagree'
-        )
-
-        const response = apiResponse.error(
-          HttpErrors.BadRequest('Workspace id in the path and x-workspace-id header must match')
-        )
-        res.status(response.code).json(response)
-        return
-      }
-
-      // req.workspaceId is a single resolved value from here on. Workspace-scoped handlers read
-      // req.workspaceId (not req.params.id directly) so a handler and this authorization check can
-      // never disagree about which workspace is in play.
-      req.workspaceId = resolved.workspaceId
-      const { workspaceId } = req
-
-      logger.debug(`Authorizing for workspace id: ${workspaceId}`)
-
-      const resourcePermissions = permissions.permissions.get(routeKey)
-      const resourcePermission = resourcePermissions && resourcePermissions.permissions[routeMethod]
-      // Fail closed: a route with no permissions entry defaults to requiring authentication.
-      const requiresAuth = resourcePermissions ? resourcePermissions.authenticated : true
-      // A route is genuinely public only if it has an explicit entry saying so (login, signup).
-      const isPublicRoute = isExplicitlyPublicRoute(resourcePermissions)
-
-      logger.debug(
-        { requestId: req.id, method: req.method, path: req.path, accountId, workspaceId },
-        'isAuthorized: request'
+    if (!resolved.ok) {
+      logger.error(
+        { routeKey, routeMethod, paramId: req.params?.id, header: req.get('x-workspace-id') },
+        'isAuthorized: workspace id in path and x-workspace-id header disagree'
       )
 
-      logger.debug(
-        {
-          routeKey,
-          routeMethod,
-          workspaceId,
-          resourcePermissions,
-          resourcePermission,
-        },
-        'isAuthorized: middleware'
-      )
-
-      if (requiresAuth && !accountId) {
-        logger.error(
-          { accountId, routeKey, resourcePermission, routeMethod, workspaceId },
-          'Unauthorized user'
-        )
-
-        const response = apiResponse.error(HttpErrors.Unauthorized())
-        res.status(response.code).json(response)
-        return
-      }
-
-      // Super admin only has access to routes that have super admin permissions enabled.
-      if (resourcePermissions?.super && accountId) {
-        const [account] = await db
-          .select()
-          .from(accounts)
-          .where(eq(accounts.uuid, accountId))
-          .execute()
-
-        if (!account) {
-          logger.warn({ routeKey, accountId }, 'isAuthorized: Account not found')
-          throw HttpErrors.Forbidden()
-        }
-
-        const { isSuperAdmin } = account
-
-        if (!isSuperAdmin) {
-          logger.warn({ routeKey, accountId, workspaceId }, 'isAuthorized: Not a super admin')
-          throw HttpErrors.Forbidden()
-        }
-
-        logger.debug(
-          { routeKey, workspaceId, isSuperAdmin },
-          `isAuthorized: Super admin for account id: ${accountId}`
-        )
-
-        return next()
-      }
-
-      if (isPublicRoute) {
-        logger.debug({ routeKey, workspaceId }, 'isAuthorized: Public route')
-
-        return next()
-      }
-
-      if (resourcePermission === undefined) {
-        // Registered route/method with no permissions entry — fail closed rather than allow.
-        // NB: '' is a valid, present role meaning "any authenticated user" — only an absent
-        // (undefined) entry should be denied here, not a falsy-but-present '' value.
-        logger.error(
-          { routeKey, routeMethod, workspaceId },
-          'isAuthorized: No permissions entry for this route/method — denying by default'
-        )
-
-        const response = apiResponse.error(HttpErrors.Forbidden())
-        res.status(response.code).json(response)
-        return
-      }
-
-      // An empty-string role means "any authenticated user, no specific role/workspace membership
-      // required" (eg. POST /workspaces, GET /me) — distinct from an absent (undefined) entry.
-      if (resourcePermission === '') {
-        return next()
-      }
-
-      // A malformed id would fail inside the membership query, and the error text would reach the
-      // reply. Refuse it here. Handlers rely on this check for the workspace id format.
-      if (workspaceId && !uuidSchema.safeParse(workspaceId).success) {
-        const response = apiResponse.error(HttpErrors.Forbidden())
-        res.status(response.code).json(response)
-        return
-      }
-
-      // Ensure the user is a member of the workspace and has the required role, using the resolved workspace id.
-      if (workspaceId && accountId) {
-        const [isMember, role] = await checkMembership(accountId, workspaceId)
-
-        logger.debug({ isMember, role }, 'isAuthorized: checkMembership')
-
-        if (!isMember) {
-          logger.warn({ routeKey, accountId, workspaceId }, 'isAuthorized: Not a member')
-          throw HttpErrors.Forbidden()
-        }
-
-        if (isMember && (resourcePermission.includes(role) || role === ROLES.Admin)) {
-          return next()
-        }
-      }
-
-      const response = apiResponse.error(HttpErrors.Forbidden())
-      res.status(response.code).json(response)
-      return
-    } catch (err) {
-      // Anything but a deliberate denial is a fault: errorHandler makes it a 500 and reports it.
-      if (!(err instanceof HttpError)) return next(err)
-
-      const response = apiResponse.error(err)
-      res.status(response.code).json(response)
-      return
+      throw HttpErrors.BadRequest('Workspace id in the path and x-workspace-id header must match')
     }
+
+    // req.workspaceId is a single resolved value from here on. Workspace-scoped handlers read
+    // req.workspaceId (not req.params.id directly) so a handler and this authorization check can
+    // never disagree about which workspace is in play.
+    req.workspaceId = resolved.workspaceId
+    const { workspaceId } = req
+
+    logger.debug(`Authorizing for workspace id: ${workspaceId}`)
+
+    const resourcePermissions = permissions.permissions.get(routeKey)
+    const resourcePermission = resourcePermissions && resourcePermissions.permissions[routeMethod]
+    // Fail closed: a route with no permissions entry defaults to requiring authentication.
+    const requiresAuth = resourcePermissions ? resourcePermissions.authenticated : true
+    // A route is genuinely public only if it has an explicit entry saying so (login, signup).
+    const isPublicRoute = isExplicitlyPublicRoute(resourcePermissions)
+
+    logger.debug(
+      { requestId: req.id, method: req.method, path: req.path, accountId, workspaceId },
+      'isAuthorized: request'
+    )
+
+    logger.debug(
+      {
+        routeKey,
+        routeMethod,
+        workspaceId,
+        resourcePermissions,
+        resourcePermission,
+      },
+      'isAuthorized: middleware'
+    )
+
+    if (requiresAuth && !accountId) {
+      logger.error(
+        { accountId, routeKey, resourcePermission, routeMethod, workspaceId },
+        'Unauthorized user'
+      )
+
+      throw HttpErrors.Unauthorized()
+    }
+
+    // Super admin only has access to routes that have super admin permissions enabled.
+    if (resourcePermissions?.super && accountId) {
+      const [account] = await db
+        .select()
+        .from(accounts)
+        .where(eq(accounts.uuid, accountId))
+        .execute()
+
+      if (!account) {
+        logger.warn({ routeKey, accountId }, 'isAuthorized: Account not found')
+        throw HttpErrors.Forbidden()
+      }
+
+      const { isSuperAdmin } = account
+
+      if (!isSuperAdmin) {
+        logger.warn({ routeKey, accountId, workspaceId }, 'isAuthorized: Not a super admin')
+        throw HttpErrors.Forbidden()
+      }
+
+      logger.debug(
+        { routeKey, workspaceId, isSuperAdmin },
+        `isAuthorized: Super admin for account id: ${accountId}`
+      )
+
+      return next()
+    }
+
+    if (isPublicRoute) {
+      logger.debug({ routeKey, workspaceId }, 'isAuthorized: Public route')
+
+      return next()
+    }
+
+    if (resourcePermission === undefined) {
+      // Registered route/method with no permissions entry — fail closed rather than allow.
+      // NB: '' is a valid, present role meaning "any authenticated user" — only an absent
+      // (undefined) entry should be denied here, not a falsy-but-present '' value.
+      logger.error(
+        { routeKey, routeMethod, workspaceId },
+        'isAuthorized: No permissions entry for this route/method — denying by default'
+      )
+
+      throw HttpErrors.Forbidden()
+    }
+
+    // An empty-string role means "any authenticated user, no specific role/workspace membership
+    // required" (eg. POST /workspaces, GET /me) — distinct from an absent (undefined) entry.
+    if (resourcePermission === '') {
+      return next()
+    }
+
+    // A malformed id would fail inside the membership query, and the error text would reach the
+    // reply. Refuse it here. Handlers rely on this check for the workspace id format.
+    if (workspaceId && !uuidSchema.safeParse(workspaceId).success) {
+      throw HttpErrors.Forbidden()
+    }
+
+    // Ensure the user is a member of the workspace and has the required role, using the resolved workspace id.
+    if (workspaceId && accountId) {
+      const [isMember, role] = await checkMembership(accountId, workspaceId)
+
+      logger.debug({ isMember, role }, 'isAuthorized: checkMembership')
+
+      if (!isMember) {
+        logger.warn({ routeKey, accountId, workspaceId }, 'isAuthorized: Not a member')
+        throw HttpErrors.Forbidden()
+      }
+
+      if (role === resourcePermission || role === ROLES.Admin) {
+        return next()
+      }
+    }
+
+    throw HttpErrors.Forbidden()
   }
 )

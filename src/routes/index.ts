@@ -12,7 +12,10 @@ import {
   SignupRequestSchema,
   WorkspaceCreateSchema,
   WorkspaceOwnerUpdateSchema,
-} from '@/docs/openapi-schemas.ts'
+  InvitationParamsSchema,
+  ProfileUpdateSchema,
+  UuidParamsWithMemberSchema,
+} from '@/request-schemas.ts'
 import { permissions } from '@/helpers/index.ts'
 import { refreshSession, signInWithPassword, signUp } from '@/handlers/auth/auth.handlers.ts'
 import {
@@ -23,7 +26,6 @@ import {
 } from '@/middleware/rateLimiter.ts'
 import {
   createWorkspace,
-  updateProfileBody,
   fetchWorkspace,
   fetchWorkspacesByAccountId,
   updateWorkspaceProfile,
@@ -32,7 +34,6 @@ import {
 } from '@/handlers/workspaces/workspaces.handlers.ts'
 import {
   getWorkspaceMembers,
-  memberParams,
   updateMemberRole,
   removeMember,
 } from '@/handlers/memberships/memberships.handlers.ts'
@@ -40,7 +41,6 @@ import {
   acceptInvitation,
   cancelInvitation,
   createInvitation,
-  invitationParams,
   listInvitations,
 } from '@/handlers/invitations/invitations.handlers.ts'
 import { getCurrentUser } from '@/handlers/me/me.handlers.ts'
@@ -110,7 +110,7 @@ export function routes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
-    validateRequest({ body: updateProfileBody }),
+    validateRequest({ body: ProfileUpdateSchema }),
     updateWorkspaceProfile
   )
   app.delete(
@@ -150,7 +150,7 @@ export function routes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
-    validateRequest({ params: memberParams, body: MemberRoleUpdateSchema }),
+    validateRequest({ params: UuidParamsWithMemberSchema, body: MemberRoleUpdateSchema }),
     updateMemberRole
   )
   app.delete(
@@ -158,7 +158,7 @@ export function routes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
-    validateRequest({ params: memberParams }),
+    validateRequest({ params: UuidParamsWithMemberSchema }),
     removeMember
   )
 
@@ -175,7 +175,7 @@ export function routes(app: Application): void {
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
-    validateRequest({ params: invitationParams }),
+    validateRequest({ params: InvitationParamsSchema }),
     cancelInvitation
   )
   app.post(

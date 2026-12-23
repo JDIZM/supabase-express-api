@@ -1,6 +1,6 @@
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
-import { asyncHandler } from '@/helpers/request.ts'
+import { asyncHandler, requireAccountId } from '@/helpers/request.ts'
 import { accounts, profiles, workspaceMemberships, workspaces } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { and, eq } from 'drizzle-orm'
@@ -16,13 +16,7 @@ import type { Request, Response } from 'express'
  * This replaces the need for frontend to call /workspaces separately
  */
 export const getCurrentUser = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const { accountId } = req
-
-  if (!accountId) {
-    const response = apiResponse.error(HttpErrors.MissingParameter('Account ID'))
-    res.status(response.code).send(response)
-    return
-  }
+  const accountId = requireAccountId(req)
 
   // Get account details
   const [account] = await db
@@ -40,9 +34,7 @@ export const getCurrentUser = asyncHandler(async (req: Request, res: Response): 
     .limit(1)
 
   if (!account) {
-    const response = apiResponse.error(HttpErrors.NotFound('Account'))
-    res.status(response.code).send(response)
-    return
+    throw HttpErrors.NotFound('Account')
   }
 
   // Get all workspaces where user is a member with complete info

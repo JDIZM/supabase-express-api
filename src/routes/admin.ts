@@ -4,14 +4,18 @@ import { isAuthorized } from '@/middleware/isAuthorized.ts'
 import { adminRateLimit } from '@/middleware/rateLimiter.ts'
 import { checkAccountStatus } from '@/middleware/checkAccountStatus.ts'
 import { validateRequest } from '@/middleware/validateRequest.ts'
-import { AccountCreateSchema } from '@/docs/openapi-schemas.ts'
 import {
-  accountParams,
-  accountRoleBody,
-  accountStatusBody,
-  accountsQuery,
-  membershipsQuery,
-  workspacesQuery,
+  AccountCreateSchema,
+  AccountStatusUpdateSchema,
+  AdminMembershipQuerySchema,
+  AdminPaginationQuerySchema,
+  AdminRoleUpdateSchema,
+  AuditLogQuerySchema,
+  AuditLogStatsQuerySchema,
+  UuidParamOnlySchema,
+} from '@/request-schemas.ts'
+import { permissions } from '@/helpers/index.ts'
+import {
   listAllAccounts,
   createAccountForUser,
   updateAccountRole,
@@ -19,12 +23,9 @@ import {
   listAllWorkspaces,
   listAllMemberships,
 } from '@/handlers/admin/admin.handlers.ts'
-import {
-  auditLogStatsQuerySchema,
-  auditLogsQuerySchema,
-  getAuditLogs,
-  getAuditLogStats,
-} from '@/handlers/admin/auditLogs.handlers.ts'
+import { getAuditLogs, getAuditLogStats } from '@/handlers/admin/auditLogs.handlers.ts'
+
+const { API_ROUTES } = permissions
 
 export function adminRoutes(app: Application): void {
   // All admin routes require authentication, account status check, and SuperAdmin role
@@ -32,16 +33,16 @@ export function adminRoutes(app: Application): void {
 
   // Account management
   app.get(
-    '/admin/accounts',
+    API_ROUTES.adminAccounts,
     adminRateLimit,
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
-    validateRequest({ query: accountsQuery }),
+    validateRequest({ query: AdminPaginationQuerySchema }),
     listAllAccounts
   )
   app.post(
-    '/admin/accounts',
+    API_ROUTES.adminAccounts,
     adminRateLimit,
     isAuthenticated,
     checkAccountStatus,
@@ -50,63 +51,63 @@ export function adminRoutes(app: Application): void {
     createAccountForUser
   )
   app.put(
-    '/admin/accounts/:id/role',
+    API_ROUTES.adminAccountRole,
     adminRateLimit,
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
-    validateRequest({ params: accountParams, body: accountRoleBody }),
+    validateRequest({ params: UuidParamOnlySchema, body: AdminRoleUpdateSchema }),
     updateAccountRole
   )
   app.put(
-    '/admin/accounts/:id/status',
+    API_ROUTES.adminAccountStatus,
     adminRateLimit,
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
-    validateRequest({ params: accountParams, body: accountStatusBody }),
+    validateRequest({ params: UuidParamOnlySchema, body: AccountStatusUpdateSchema }),
     updateAccountStatus
   )
 
   // Workspace monitoring (read-only)
   app.get(
-    '/admin/workspaces',
+    API_ROUTES.adminWorkspaces,
     adminRateLimit,
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
-    validateRequest({ query: workspacesQuery }),
+    validateRequest({ query: AdminPaginationQuerySchema }),
     listAllWorkspaces
   )
 
   // Membership management
   app.get(
-    '/admin/memberships',
+    API_ROUTES.adminMemberships,
     adminRateLimit,
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
-    validateRequest({ query: membershipsQuery }),
+    validateRequest({ query: AdminMembershipQuerySchema }),
     listAllMemberships
   )
 
   // Audit log management
   app.get(
-    '/admin/audit-logs',
+    API_ROUTES.adminAuditLogs,
     adminRateLimit,
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
-    validateRequest({ query: auditLogsQuerySchema }),
+    validateRequest({ query: AuditLogQuerySchema }),
     getAuditLogs
   )
   app.get(
-    '/admin/audit-logs/stats',
+    API_ROUTES.adminAuditLogStats,
     adminRateLimit,
     isAuthenticated,
     checkAccountStatus,
     isAuthorized,
-    validateRequest({ query: auditLogStatsQuerySchema }),
+    validateRequest({ query: AuditLogStatsQuerySchema }),
     getAuditLogStats
   )
 }

@@ -19,8 +19,7 @@ interface SuccessResponse<T> {
  * @example success response
  * const response = apiResponse.success(200, { data: "data" }, "Success");
  *
- * @example error response with HttpError
- * const response = apiResponse.error(HttpErrors.NotFound('User'));
+ * Handlers throw HttpErrors for failures; errorHandler builds the error reply.
  */
 export const apiResponse = {
   /**
