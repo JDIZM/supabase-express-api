@@ -32,6 +32,14 @@ pnpm format:check  # prettier --check
 pnpm test          # vitest --run --coverage
 ```
 
+`pnpm test` needs a Postgres server. Each test file creates and drops its own database on it
+(`src/test-support/real-app.ts`). The defaults are `localhost:5432`, user and password `postgres`;
+set `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER` or `POSTGRES_PASSWORD` to change them.
+
+```bash
+docker run -d --rm -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:17-alpine
+```
+
 ### Database
 
 ```bash
@@ -39,6 +47,7 @@ pnpm migrate:create   # drizzle-kit generate
 pnpm migrate          # drizzle-kit migrate
 pnpm migrate:push     # drizzle-kit push (dev only)
 pnpm seed             # dev seed data
+pnpm dev:workspace --email=<seeded email>   # more workspaces for one account
 pnpm studio           # drizzle-kit studio
 ```
 
@@ -62,7 +71,8 @@ none on purpose. Account emails are stored in lower case and are unique regardle
 
 ### Auth & authorization
 
-- Supabase JWT (`getClaims()`) verified in `src/middleware/isAuthenticated.ts`
+- `src/middleware/isAuthenticated.ts` verifies the Supabase JWT (`getClaims()`, in `src/handlers/auth/auth.methods.ts`)
+- `src/middleware/checkAccountStatus.ts` refuses an account that is not active
 - `src/middleware/isAuthorized.ts` layers permission checks using the map in `src/helpers/permissions.ts`
 - Levels: account (SuperAdmin) → workspace (Admin/User). Workspace ownership is not in the permission map: the handlers enforce it (`assertActsAsOwner` for delete and for `PUT /workspaces/:id/owner`; the owner's membership cannot be demoted or removed)
 - Workspace context comes from the id in the path (`/workspaces/:id`). The `x-workspace-id` header is optional and must match the path id
@@ -70,19 +80,31 @@ none on purpose. Account emails are stored in lower case and are unique regardle
 ### Request flow
 
 1. Rate-limit (`src/middleware/rateLimiter.ts`) — `standardRateLimit` on every route except `GET /health` (size set by `RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW_MINUTES`; the other limits are fixed), `adminRateLimit` on `/admin/*`, and on the auth routes `loginRateLimit`, `refreshRateLimit` and `signupRateLimit` (5 per 15 minutes; login and refresh count only failures) plus `sessionRateLimit` (60 logins and refreshes per 15 minutes)
-2. `isAuthenticated` — validates JWT, sets `req.accountId`
-3. `isAuthorized` — checks route permissions for the user's roles
-4. `validateRequest({ body?, params?, query? })` (`src/middleware/validateRequest.ts`) — after
+2. `isAuthenticated` — validates the JWT and sets `req.accountId` (public routes pass through)
+3. `checkAccountStatus` — on every signed-in route: 403 unless the account is active, 401 if it has
+   no `accounts` row
+4. `isAuthorized` — checks route permissions for the user's roles
+5. `validateRequest({ body?, params?, query? })` (`src/middleware/validateRequest.ts`) — after
    `isAuthorized` on purpose: a caller who may not use a route must not learn from a 400 what it
    takes. Zod validates and replaces `req.body`, `req.params` and `req.query` with the parsed value.
    A failure is a 400 with a fixed message
-5. Handler in `src/handlers/<resource>/…`
-6. `errorHandler` catches `HttpError` and returns `apiResponse.error(...)` envelope
+6. Handler in `src/handlers/<resource>/…`
+7. `errorHandler` turns a thrown `HttpError` into the error envelope. An error it does not know
+   becomes a generic 500
+
+### Handlers and methods (`src/handlers/<resource>/`)
+
+- `*.handlers.ts` holds HTTP: it reads the request, runs the transaction and sends the reply. A
+  query that only one handler uses stays there.
+- `*.methods.ts` holds database access that is shared between handlers, middleware and scripts
+  (`auth.methods.ts` holds token verification instead).
 
 ### Config (`src/config.ts`)
 
 Zod schema validates env vars at startup. Missing/invalid values throw with per-field messages.
-Add new vars to the schema before reading them elsewhere.
+The app reads its settings from `config`: add a new var to the schema, not a `process.env` read
+elsewhere in `src/`. (`drizzle.config.ts` and `scripts/token-test.ts` run outside the app and read
+their own.)
 
 ### Logging (`src/helpers/logger.ts`)
 
@@ -99,8 +121,10 @@ Request IDs come from `x-request-id` (or generated via `randomUUID()`) in `pinoH
 2. Use `validateRequest({ body, params, query })` instead of inline `safeParse` in the handler.
 3. Throw `HttpErrors.<Kind>(...)` for expected failures — `errorHandler` formats the response.
 4. Use `apiResponse.success(...)` for the success envelope. `errorHandler` builds the error one.
-5. Register the route directly on `app` with `isAuthorized` and add a permissions entry. A public
-   route also goes through `isAuthorized`, with `{ permissions: {}, authenticated: false }`.
+5. Register the route directly on `app` with `isAuthorized` and add a permissions entry. A signed-in
+   route takes `isAuthenticated, checkAccountStatus, isAuthorized`, in that order. Leave out
+   `checkAccountStatus` and a suspended account gets in: no startup check catches that.
+   A public route also goes through `isAuthorized`, with `{ permissions: {}, authenticated: false }`.
    Startup fails for a route without `isAuthorized` (only `GET /health`, `GET /docs` and
    `GET /openapi.json` may skip it), for a route with `validateRequest` before `isAuthorized`, and
    for an `express.Router()` or sub-app mounted with `app.use`.
@@ -110,7 +134,8 @@ Request IDs come from `x-request-id` (or generated via `randomUUID()`) in `pinoH
 - Commit only `.env.example` with placeholder values.
 - Never commit `.env`, `.env.docker`, or anything containing real keys — `.gitignore` enforces
   this but double-check `git status` before committing.
-- Sentry is gated by `FEATURE_FLAG_SENTRY_DEVELOPMENT` in dev.
+- Sentry starts only when `FEATURE_FLAG_SENTRY_DEVELOPMENT` (in development) or
+  `FEATURE_FLAG_SENTRY_PRODUCTION` (in production) is `true`.
 
 ### Adding a dependency that ships install scripts
 
@@ -145,8 +170,9 @@ pnpm install
 pnpm dev
 ```
 
-Required env vars (see `src/config.ts` for the full schema):
+Env vars (see `src/config.ts` for the full schema):
 
-- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (and optional `SUPABASE_SECRET_KEY` for admin ops)
-- `DATABASE_URL` (used in place of `POSTGRES_*` when set; needs `sslmode` in production), or the `POSTGRES_*` connection vars (host/port/user/password/db)
-- `APP_URL`, `PORT`, `NODE_ENV`
+- Always required: `NODE_ENV`, `SUPABASE_PUBLISHABLE_KEY` (`SUPABASE_SECRET_KEY` is optional, for admin ops)
+- Required in production: `SUPABASE_URL`, and `DATABASE_URL` or `POSTGRES_PASSWORD`
+- `DATABASE_URL` is used in place of `POSTGRES_*` when set, and needs `sslmode` in production
+- `APP_URL`, `PORT` and the other `POSTGRES_*` vars have defaults
