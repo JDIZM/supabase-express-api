@@ -33,6 +33,8 @@ vi.mock('@/services/db/drizzle.ts', () => ({ db: {} }))
 // Build the app under test using the REAL route + middleware wiring.
 export async function buildApp(): Promise<Application> {
   vi.resetModules()
+  // The rate limiter reads src/config.ts, which requires this key. The Supabase client is faked.
+  vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', 'stubbed')
   const { routes } = await import('@/routes/index.ts')
   const { errorHandler } = await import('@/middleware/errorHandler.ts')
 

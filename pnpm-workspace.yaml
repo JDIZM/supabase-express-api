@@ -7,3 +7,6 @@ allowBuilds:
   esbuild: true
   "@scarf/scarf": false
   "@sentry/node-cpu-profiler": false
+# drizzle-kit loads its config through @esbuild-kit, which pins esbuild 0.18 (a dev-server advisory).
+overrides:
+  "@esbuild-kit/core-utils>esbuild": "^0.25.0"

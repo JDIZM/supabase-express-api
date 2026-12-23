@@ -132,7 +132,10 @@ export async function createDatabase() {
  * Create an empty database, apply every migration, then import the app against it.
  * Call once per test file (beforeAll), and call stop() in afterAll.
  */
-export async function startApp(): Promise<{ app: App; db: Db; stop: () => Promise<void> }> {
+export async function startApp(
+  // App settings for this test file, e.g. { RATE_LIMIT_MAX: '2' }. Anything left out uses its default.
+  settings: Record<string, string> = {}
+): Promise<{ app: App; db: Db; stop: () => Promise<void> }> {
   const { database, drop, connection: target } = await createDatabase()
 
   const client = new pg.Client(target)
@@ -154,6 +157,11 @@ export async function startApp(): Promise<{ app: App; db: Db; stop: () => Promis
     DATABASE_URL: '',
     // Required by src/config.ts; never used, because the Supabase client is stubbed above.
     SUPABASE_PUBLISHABLE_KEY: 'stubbed',
+    // Empty means the default, so a developer's own CORS or rate-limit settings cannot change the tests.
+    CORS_ORIGINS: '',
+    RATE_LIMIT_MAX: '',
+    RATE_LIMIT_WINDOW_MINUTES: '',
+    ...settings,
   })
 
   const { app } = await import('@/app.ts')

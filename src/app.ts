@@ -6,6 +6,7 @@ import { pinoHttp } from 'pino-http'
 import { config } from './config.ts'
 import { corsOptions } from './cors.ts'
 import { setupSwagger } from './docs/swagger.ts'
+import { HttpErrors } from './helpers/Http.ts'
 import { logger, permissions } from './helpers/index.ts'
 import { assertAllRoutesHavePermissions } from './helpers/permissions.ts'
 import { errorHandler } from './middleware/errorHandler.ts'
@@ -52,9 +53,7 @@ app.use(express.json())
 // Apply CORS middleware to all routes before defining them. It also answers pre-flight requests.
 app.use(cors(corsOptions))
 
-// Apply standard rate limiting to all routes
-app.use(standardRateLimit)
-
+// Before the rate limiter: health checks must not be refused or use up a caller's quota.
 app.get('/health', (_req: Request, res: Response) => {
   const data = {
     uptime: process.uptime(),
@@ -63,6 +62,9 @@ app.get('/health', (_req: Request, res: Response) => {
   }
   res.status(200).send(data)
 })
+
+// Apply standard rate limiting to every route below
+app.use(standardRateLimit)
 
 // Setup Swagger documentation
 setupSwagger(app)
@@ -75,6 +77,9 @@ adminRoutes(app)
 // permissions entry (eg. a method missing from the map, or a route registered with a literal
 // string that drifted from API_ROUTES).
 assertAllRoutesHavePermissions(app, permissions.permissions)
+
+// An unknown route gets the JSON error envelope, not Express's HTML page.
+app.use((_req, _res, next) => next(HttpErrors.NotFound('Route')))
 
 // Use the global error handler after defining routes to make sure it's called last.
 app.use(errorHandler)
