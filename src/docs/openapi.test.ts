@@ -295,7 +295,8 @@ describe('a reply matches the schema the spec registers for it', () => {
         request(ctx.app)
           .post(`/workspaces/${workspaceId}/members`)
           .set('Authorization', bearer(owner))
-          .send({ email: 'new-person@example.com', role: 'user' }),
+          // Setup left a pending invitation for this email.
+          .send({ email: 'member@example.com', role: 'user' }),
     ],
     [
       'GET /workspaces/{id}/invitations',
@@ -387,7 +388,8 @@ describe('a reply matches the schema the spec registers for it', () => {
         request(ctx.app)
           .post('/admin/accounts')
           .set('Authorization', bearer(superAdmin))
-          .send({ email: 'created@example.com', fullName: 'Created' }),
+          // Setup made an account with this email.
+          .send({ email: inviteeEmail, fullName: 'Created' }),
     ],
     [
       'PUT /admin/accounts/{id}/role',
@@ -465,6 +467,8 @@ describe('a reply matches the schema the spec registers for it', () => {
       const res = await send()
 
       expect(res.status).toBe(status)
+      // The catch-all 404 for an unknown path would also pass, so a stale URL must not.
+      expect(res.body.message).not.toBe('Route not found')
       // A key the schema does not name is dropped by parse, so the comparison catches it.
       expect(schema.parse(res.body)).toEqual(res.body)
     }
