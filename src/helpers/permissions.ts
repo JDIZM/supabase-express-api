@@ -252,18 +252,16 @@ export function markAsValidator<T extends (...args: never[]) => unknown>(fn: T):
   return fn
 }
 
-function isValidator(fn: unknown): boolean {
-  return (
-    typeof fn === 'function' &&
-    Boolean((fn as unknown as Record<symbol, unknown>)[VALIDATOR_MARKER])
-  )
+// And for checkAccountStatus: a signed-in route without it would serve a suspended account.
+const ACCOUNT_STATUS_MARKER = Symbol.for('supabase-express-api:checkAccountStatusMiddleware')
+
+export function markAsAccountStatusCheck<T extends (...args: never[]) => unknown>(fn: T): T {
+  Object.defineProperty(fn, ACCOUNT_STATUS_MARKER, { value: true, enumerable: false })
+  return fn
 }
 
-function isAuthorizationGuard(fn: unknown): boolean {
-  return (
-    typeof fn === 'function' &&
-    Boolean((fn as unknown as Record<symbol, unknown>)[AUTHORIZATION_GUARD_MARKER])
-  )
+function hasMarker(fn: unknown, marker: symbol): boolean {
+  return typeof fn === 'function' && Boolean((fn as unknown as Record<symbol, unknown>)[marker])
 }
 
 /**
@@ -289,7 +287,8 @@ const PUBLIC_ROUTES: ReadonlySet<string> = new Set([
 
 /**
  * Find every registered (path, method) pair that either skips the isAuthorized middleware without
- * being on PUBLIC_ROUTES, or goes through it with no matching permissions entry. A new route
+ * being on PUBLIC_ROUTES, or goes through it with no matching permissions entry. A signed-in route
+ * must also run checkAccountStatus before isAuthorized. A new route
  * therefore cannot start out public by accident. Reading the real router stack checks intent
  * against reality: it catches a route registered with a literal string, a method missing an
  * entry, and drift between the routes and the map.
@@ -319,7 +318,9 @@ export function findRoutesMissingPermissions(
       // Per method: app.route(path).get(isAuthorized, h).post(h) leaves POST unguarded.
       // The guard must also come before the last handler: app.get(path, h, isAuthorized) runs h first.
       const chain = route.stack.filter((routeLayer) => routeLayer.method?.toUpperCase() === method)
-      const guardAt = chain.findIndex((routeLayer) => isAuthorizationGuard(routeLayer.handle))
+      const guardAt = chain.findIndex((routeLayer) =>
+        hasMarker(routeLayer.handle, AUTHORIZATION_GUARD_MARKER)
+      )
       const isProtectedRoute = guardAt !== -1 && guardAt < chain.length - 1
       if (!isProtectedRoute) {
         if (!PUBLIC_ROUTES.has(`${method} ${route.path}`)) offenders.push(`${method} ${route.path}`)
@@ -327,7 +328,9 @@ export function findRoutesMissingPermissions(
       }
 
       // A validator before the guard would answer 400 to a caller who may not use the route.
-      const validatorAt = chain.findIndex((routeLayer) => isValidator(routeLayer.handle))
+      const validatorAt = chain.findIndex((routeLayer) =>
+        hasMarker(routeLayer.handle, VALIDATOR_MARKER)
+      )
       if (validatorAt !== -1 && validatorAt < guardAt) {
         offenders.push(`${method} ${route.path} (validateRequest runs before isAuthorized)`)
         continue
@@ -342,6 +345,15 @@ export function findRoutesMissingPermissions(
 
       if (!hasMethodPermission) {
         offenders.push(`${method} ${route.path}`)
+        continue
+      }
+
+      const statusCheckAt = chain.findIndex((routeLayer) =>
+        hasMarker(routeLayer.handle, ACCOUNT_STATUS_MARKER)
+      )
+      if (statusCheckAt === -1 || statusCheckAt > guardAt) {
+        offenders.push(`${method} ${route.path} (no checkAccountStatus before isAuthorized)`)
+        continue
       }
     }
   }
@@ -365,7 +377,7 @@ export function assertAllRoutesHavePermissions(
 
   if (offenders.length > 0) {
     throw new Error(
-      'Routes registered without isAuthorized, with validateRequest before it, or without a matching permissions entry: ' +
+      'Routes registered without isAuthorized, with validateRequest before it, without checkAccountStatus before it, or without a matching permissions entry: ' +
         offenders.join(', ')
     )
   }

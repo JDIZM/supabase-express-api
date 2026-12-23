@@ -10,6 +10,7 @@ import { validateRequest } from '@/middleware/validateRequest.ts'
 import {
   assertAllRoutesHavePermissions,
   findRoutesMissingPermissions,
+  markAsAccountStatusCheck,
   markAsAuthorizationGuard,
   permissions,
 } from './permissions.ts'
@@ -19,6 +20,9 @@ import {
 // middleware — keeps this suite a focused unit test of the startup guard itself, without pulling
 // in the real middleware's dependency chain (db/config/etc).
 const isAuthorized = markAsAuthorizationGuard(
+  (_req: Request, _res: Response, next: NextFunction): void => next()
+)
+const checkAccountStatus = markAsAccountStatusCheck(
   (_req: Request, _res: Response, next: NextFunction): void => next()
 )
 const otherMiddleware = (_req: Request, _res: Response, next: NextFunction): void => next()
@@ -93,8 +97,12 @@ describe('assertAllRoutesHavePermissions', () => {
 
   it('given validateRequest after isAuthorized, when startup checks the routes, then the route is not reported', () => {
     const app = express()
-    app.patch('/workspaces/:id/profile', isAuthorized, validateRequest({}), (_req, res) =>
-      res.end()
+    app.patch(
+      '/workspaces/:id/profile',
+      checkAccountStatus,
+      isAuthorized,
+      validateRequest({}),
+      (_req, res) => res.end()
     )
 
     expect(findRoutesMissingPermissions(app, permissions)).toEqual([])
@@ -149,12 +157,40 @@ describe('assertAllRoutesHavePermissions', () => {
 
   it('does not report a method that has a real permissions entry', () => {
     const app = buildRouterApp([
-      { method: 'get', path: '/workspaces/:id', middleware: [isAuthorized] },
+      { method: 'get', path: '/workspaces/:id', middleware: [checkAccountStatus, isAuthorized] },
     ])
 
     const offenders = findRoutesMissingPermissions(app, permissions)
 
-    expect(offenders).not.toContain('GET /workspaces/:id')
+    expect(offenders).toEqual([])
+  })
+
+  // A route without the check would serve a suspended account.
+  it('given a signed-in route without checkAccountStatus, when startup checks the routes, then it throws naming the route', () => {
+    const app = buildRouterApp([
+      { method: 'get', path: '/workspaces/:id', middleware: [isAuthorized] },
+    ])
+
+    expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(
+      /GET \/workspaces\/:id \(no checkAccountStatus before isAuthorized\)/
+    )
+  })
+
+  it('given checkAccountStatus after isAuthorized, when startup checks the routes, then it throws naming the route', () => {
+    const app = buildRouterApp([
+      { method: 'get', path: '/workspaces/:id', middleware: [isAuthorized, checkAccountStatus] },
+    ])
+
+    expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(
+      /GET \/workspaces\/:id \(no checkAccountStatus before isAuthorized\)/
+    )
+  })
+
+  // /login has no account to check yet: a public entry needs no status check.
+  it('given a public route without checkAccountStatus, when startup checks the routes, then it is not reported', () => {
+    const app = buildRouterApp([{ method: 'post', path: '/login', middleware: [isAuthorized] }])
+
+    expect(findRoutesMissingPermissions(app, permissions)).toEqual([])
   })
 
   it('reports a method missing from an otherwise-registered route', () => {
@@ -193,8 +229,8 @@ describe('assertAllRoutesHavePermissions', () => {
     // server.ts does", which it never did — it wires three paths by hand. The real route set is
     // exercised in the describe block below.
     const app = buildRouterApp([
-      { method: 'get', path: '/workspaces/:id', middleware: [isAuthorized] },
-      { method: 'delete', path: '/workspaces/:id', middleware: [isAuthorized] },
+      { method: 'get', path: '/workspaces/:id', middleware: [checkAccountStatus, isAuthorized] },
+      { method: 'delete', path: '/workspaces/:id', middleware: [checkAccountStatus, isAuthorized] },
     ])
 
     expect(() => assertAllRoutesHavePermissions(app, permissions)).not.toThrow()
