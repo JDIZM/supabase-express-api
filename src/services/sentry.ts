@@ -8,7 +8,9 @@ if (isSentryEnabled) {
     dsn: process.env.SENTRY_DSN,
     integrations: [nodeProfilingIntegration()],
     tracesSampleRate: config.sentrySampleRate,
-    profileSessionSampleRate: config.sentrySampleRate,
+    // Decided once per process start, not per request. With the 'trace' lifecycle the profiler
+    // runs only while a traced request is open, so tracesSampleRate controls it.
+    profileSessionSampleRate: 1.0,
     profileLifecycle: 'trace',
     environment: config.env,
   })

@@ -17,8 +17,8 @@ Zod for schema validation, Pino for structured logging. Workspace-scoped RBAC wi
 - **Vitest** for unit tests with coverage
 - **TypeScript strict** with ESM + `.ts` import extensions (`@/` → `src/`)
 - **pnpm supply-chain guardrails**: `minimumReleaseAge: 1440` blocks sub-24h releases;
-  `onlyBuiltDependencies` allowlist gates install-script execution. Extend the allowlist rather
-  than disabling it.
+  the `allowBuilds` list gates install-script execution, and pnpm stops on a package that is not
+  in it. Extend the list rather than disabling it.
 
 ## Common Commands
 
@@ -113,7 +113,8 @@ Request IDs come from `x-request-id` (or generated via `randomUUID()`) in `pinoH
 
 ### Adding a dependency that ships install scripts
 
-Add it to `onlyBuiltDependencies` in `pnpm-workspace.yaml`. Do not disable the allowlist globally.
+Add it to `allowBuilds` in `pnpm-workspace.yaml` (`name: true` to run its script, `false` to skip
+it). Do not disable the list globally.
 
 ## Conventions & Gotchas
 
@@ -136,6 +137,7 @@ Conventional types: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `style`.
 
 ```bash
 cp .env.example .env
+npm install --global corepack@latest   # the corepack in older Node 22/24 releases cannot start pnpm 12
 corepack enable
 pnpm install
 pnpm dev

@@ -212,7 +212,8 @@ To read the SQL of one query without running it, call `.toSQL()` on the query.
 - `TRUST_PROXY` is the number of proxies in front of the app, for example `1` behind one load
   balancer. The default `0` trusts none. Without it, the rate limiter counts every client behind
   the proxy as one address.
-- `SENTRY_SAMPLE_RATE` is the share of requests that Sentry traces and profiles, from `0` to `1`.
+- `SENTRY_SAMPLE_RATE` is the share of requests that Sentry traces, from `0` to `1`. The profiler
+  runs only while a traced request is open.
   The default is `0.1`. A value outside that range stops startup.
 
 ### Audit log
@@ -223,7 +224,8 @@ change fails, the row is not written. Read the rows with `GET /admin/audit-logs`
 - Super admin: account created, account status changed, account role changed.
 - Workspace: created, deleted, owner changed.
 - Members: role changed, removed.
-- Invitations: created, cancelled, accepted (`member_added`).
+- Invitations: created, cancelled by an admin, accepted (`member_added`). When a member is
+  demoted or removed, the invitations this cancels as a side effect get no row of their own.
 
 A row names who did it, who it affected and which workspace. An invitation row holds the email and
 role, never the token.
