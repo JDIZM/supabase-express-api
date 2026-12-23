@@ -134,6 +134,29 @@ describe('create an invitation', () => {
     expect(await invitationsOf(ws.id)).toEqual([])
   })
 
+  // The role column is text, so a hand-edited row can hold any string. A role must match exactly:
+  // 'adm' and '' are substrings of 'admin' and must not count as admin.
+  it.each(['adm', ''])(
+    'given a member whose stored role is %j, when inviting, then 403 and no invitation is stored',
+    async (role) => {
+      const ws = await workspace()
+      const member = await createAccount(ctx.db)
+      const membershipId = await addMember(ctx.db, ws.id, member, 'user')
+      await ctx.db.$client.query('update workspace_memberships set role = $1 where uuid = $2', [
+        role,
+        membershipId,
+      ])
+
+      const res = await request(ctx.app)
+        .post(`/workspaces/${ws.id}/members`)
+        .set('Authorization', bearer(member))
+        .send({ email: newEmail(), role: 'user' })
+
+      expect(res.status).toBe(403)
+      expect(await invitationsOf(ws.id)).toEqual([])
+    }
+  )
+
   it('given an admin of A, when inviting into B, then 403 and B has no invitation', async () => {
     const a = await workspace()
     const b = await workspace()

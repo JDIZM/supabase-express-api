@@ -115,7 +115,6 @@ export const profileRelations = relations(profiles, ({ one }) => ({
 export const profileInsertSchema = createInsertSchema(profiles)
 export const profileSelectSchema = createSelectSchema(profiles)
 
-export type ProfileInsertType = InferInsertModel<typeof profiles>
 export type ProfileSelectType = InferSelectModel<typeof profiles>
 
 export const workspaceMemberships = pgTable(
@@ -148,7 +147,6 @@ export const workspaceMembershipsRelations = relations(workspaceMemberships, ({ 
   }),
 }))
 
-export const workspaceMembershipInsertSchema = createInsertSchema(workspaceMemberships)
 export const workspaceMembershipSelectSchema = createSelectSchema(workspaceMemberships)
 
 export type WorkspaceMembershipInsertType = InferInsertModel<typeof workspaceMemberships>

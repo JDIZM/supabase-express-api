@@ -63,27 +63,25 @@ export async function lockWorkspace(
 export async function assertActsAsOwner(
   tx: DbTransaction,
   workspaceId: string,
-  ownerId: string | undefined,
-  accountId: string | undefined
+  ownerId: string,
+  accountId: string
 ): Promise<void> {
-  if (accountId && accountId === ownerId) return
+  if (accountId === ownerId) return
 
-  if (accountId) {
-    const [account] = await tx
-      .select({ isSuperAdmin: accounts.isSuperAdmin })
-      .from(accounts)
-      .innerJoin(
-        workspaceMemberships,
-        and(
-          eq(workspaceMemberships.accountId, accounts.uuid),
-          eq(workspaceMemberships.workspaceId, workspaceId),
-          eq(workspaceMemberships.role, 'admin')
-        )
+  const [account] = await tx
+    .select({ isSuperAdmin: accounts.isSuperAdmin })
+    .from(accounts)
+    .innerJoin(
+      workspaceMemberships,
+      and(
+        eq(workspaceMemberships.accountId, accounts.uuid),
+        eq(workspaceMemberships.workspaceId, workspaceId),
+        eq(workspaceMemberships.role, 'admin')
       )
-      .where(eq(accounts.uuid, accountId))
+    )
+    .where(eq(accounts.uuid, accountId))
 
-    if (account?.isSuperAdmin) return
-  }
+  if (account?.isSuperAdmin) return
 
   throw HttpErrors.Forbidden('Only the workspace owner or a super admin can do this')
 }
