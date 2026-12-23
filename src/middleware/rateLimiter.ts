@@ -1,3 +1,4 @@
+import { config } from '@/config.ts'
 import { logger } from '@/helpers/logger.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import type { RateLimitRequestHandler } from 'express-rate-limit'
@@ -36,8 +37,8 @@ export const createRateLimiter = (options: {
 
 // Standard rate limit for regular API operations
 export const standardRateLimit = createRateLimiter({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // 100 requests per 15 minutes
+  windowMs: config.rateLimitWindowMinutes * 60 * 1000,
+  max: config.rateLimitMax,
   message: 'Too many requests from this IP, please try again later.',
 })
 

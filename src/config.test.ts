@@ -281,6 +281,87 @@ describe('parseConfig', () => {
     expect((await import('./config.ts')).config.logSql).toBe(expected)
   })
 
+  it.each(['development', 'test'])(
+    'given NODE_ENV=%s and no CORS_ORIGINS, when the config loads, then the local origins are allowed',
+    async (stage) => {
+      Object.assign(process.env, { NODE_ENV: stage, SUPABASE_PUBLISHABLE_KEY: 'key' })
+      delete process.env.CORS_ORIGINS
+      vi.resetModules()
+
+      expect((await import('./config.ts')).config.corsOrigins).toEqual([
+        'http://localhost:3000',
+        'http://localhost:4000',
+      ])
+    }
+  )
+
+  it('given production and no CORS_ORIGINS, when the config loads, then no browser origin is allowed', async () => {
+    Object.assign(process.env, REQUIRED_PROD_ENV)
+    delete process.env.CORS_ORIGINS
+    vi.resetModules()
+
+    expect((await import('./config.ts')).config.corsOrigins).toEqual([])
+  })
+
+  it('given a CORS_ORIGINS list with spaces and a trailing comma, when the config loads, then it holds each origin', async () => {
+    Object.assign(process.env, REQUIRED_PROD_ENV, {
+      CORS_ORIGINS: 'https://app.example.com, http://localhost:5173,',
+    })
+    vi.resetModules()
+
+    expect((await import('./config.ts')).config.corsOrigins).toEqual([
+      'https://app.example.com',
+      'http://localhost:5173',
+    ])
+  })
+
+  it.each([
+    'app.example.com',
+    'https://app.example.com/',
+    'https://app.example.com/path',
+    'https://app.example.com:443',
+    'ftp://app.example.com',
+    '*',
+  ])(
+    'given CORS_ORIGINS has the entry %s, when the config loads, then startup fails naming it',
+    async (entry) => {
+      Object.assign(process.env, REQUIRED_PROD_ENV, {
+        CORS_ORIGINS: `https://ok.example.com,${entry}`,
+      })
+      vi.resetModules()
+
+      await expect(import('./config.ts')).rejects.toThrow('Configuration validation failed')
+      expect(
+        (await loggedErrors()).some((msg) => msg.includes(`CORS_ORIGINS entry "${entry}"`))
+      ).toBe(true)
+    }
+  )
+
+  it('given no rate limit settings, when the config loads, then the limit is 100 in 15 minutes', async () => {
+    Object.assign(process.env, REQUIRED_PROD_ENV)
+    delete process.env.RATE_LIMIT_MAX
+    delete process.env.RATE_LIMIT_WINDOW_MINUTES
+    vi.resetModules()
+
+    const { config } = await import('./config.ts')
+
+    expect([config.rateLimitMax, config.rateLimitWindowMinutes]).toEqual([100, 15])
+  })
+
+  it.each([
+    ['RATE_LIMIT_MAX', '0'],
+    ['RATE_LIMIT_MAX', '100001'],
+    ['RATE_LIMIT_MAX', '1.5'],
+    ['RATE_LIMIT_MAX', 'lots'],
+    ['RATE_LIMIT_WINDOW_MINUTES', '0'],
+    ['RATE_LIMIT_WINDOW_MINUTES', '1441'],
+  ])('given %s=%s, when the config loads, then startup fails', async (name, value) => {
+    Object.assign(process.env, REQUIRED_PROD_ENV, { [name]: value })
+    vi.resetModules()
+
+    await expect(import('./config.ts')).rejects.toThrow('Configuration validation failed')
+  })
+
   it('given no SENTRY_SAMPLE_RATE, when the config loads, then Sentry samples 10% of requests', async () => {
     Object.assign(process.env, REQUIRED_PROD_ENV)
     delete process.env.SENTRY_SAMPLE_RATE

@@ -42,4 +42,7 @@ WORKDIR /app
 # Set here, not in base: NODE_ENV=production during the install would skip the build tools.
 ENV NODE_ENV=production
 
+# wget is part of the alpine image. The shell reads PORT when the check runs.
+HEALTHCHECK --timeout=5s CMD wget -q -O /dev/null "http://127.0.0.1:${PORT:-4000}/health" || exit 1
+
 CMD ["node", "./dist/server.mjs"]

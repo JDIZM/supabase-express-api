@@ -215,6 +215,14 @@ To read the SQL of one query without running it, call `.toSQL()` on the query.
 - `SENTRY_SAMPLE_RATE` is the share of requests that Sentry traces, from `0` to `1`. The profiler
   runs only while a traced request is open.
   The default is `0.1`. A value outside that range stops startup.
+- `CORS_ORIGINS` is a comma-separated list of the browser origins that may call the API, for
+  example `http://localhost:3000,https://app.example.com`. Each entry is a scheme, a host and an
+  optional port, with no path or trailing slash. A bad entry stops startup. The default in
+  development and test is `http://localhost:3000,http://localhost:4000`. In production no browser
+  origin is allowed until you set it. Requests with no `Origin` header are always allowed.
+- `RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW_MINUTES` set the standard rate limit per client address.
+  The defaults are `100` requests in `15` minutes. The maximums are `100000` requests and `1440`
+  minutes. The sign-in, sign-up and admin limits are fixed. `GET /health` has no limit.
 
 ### Audit log
 
