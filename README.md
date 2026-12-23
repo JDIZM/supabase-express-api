@@ -167,6 +167,7 @@ For `POST /admin/accounts`, Supabase creates the user and emails them an invitat
 - Set the Site URL in Supabase to a page of your app. The link in the email signs the person in and opens that page.
 - On that page, let the person choose a password with `supabase.auth.updateUser({ password })`. This API has no route for it.
 - Turn on email confirmation in Supabase. Without it, anyone who knows the email can take the account before the person accepts.
+- Set up your own SMTP server in Supabase to invite people outside your Supabase team. The built-in email service sends only to team members, and only 2 emails an hour.
 
 If the link expires, the person can use a Supabase password reset for that email. A second `POST /admin/accounts` for the same email answers 409.
 

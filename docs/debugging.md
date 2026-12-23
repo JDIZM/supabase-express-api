@@ -39,7 +39,7 @@ The app writes JSON logs. `pnpm dev` makes them easier to read.
 - `LOG_LEVEL` sets how much you see. The default is `debug`, or `info` in production.
 - Each request has an id. The app takes it from the `x-request-id` header, or makes a new one. Search for the id to find the lines of a request.
 - Every request has a `request completed` line at `info`. A server error (5xx) has a `request errored` line at `error` instead. For an unexpected error, that line holds the cause.
-- Most refused requests (4xx) also have a line at `warn` with the reason. A refused login also logs a line at `error`.
+- Most refused requests (4xx) also have a line at `warn` with the reason. A refused login logs its reason at `error` instead.
 - Some detail lines have no request id. Examples are the lines for a bad token, a rate limit and a failed login.
 
 ### SQL

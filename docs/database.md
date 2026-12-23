@@ -89,10 +89,8 @@ It creates 8 accounts and 5 workspaces. `admin@example.com` is the SuperAdmin. T
 
 These accounts are only in your database, so they cannot sign in. To also create the users in Supabase, do these steps.
 
-The seed file holds the passwords of the sample accounts. On a hosted Supabase project, change them before you seed.
-
-1. In `src/services/db/seeds/accounts.ts`, replace the emails with emails that you can read. Each email appears in more than one place, so replace all of them.
-2. If the database already has data, empty it. For the database from the quick start:
+1. In `src/services/db/seeds/accounts.ts`, replace the emails with emails that you can read. Each email appears in more than one place, so replace all of them. The file also holds the passwords of the sample accounts: on a hosted Supabase project, change them too.
+2. If the database already has data, empty it. Also delete the users with these emails in Supabase: the seed does not link an account to a user that is already there. For the database from the quick start:
 
    CAUTION: The first command deletes all data in the local database.
 
@@ -107,13 +105,14 @@ The seed file holds the passwords of the sample accounts. On a hosted Supabase p
    pnpm migrate
    ```
 
-4. Run the seed.
+4. On a hosted project, turn off email confirmation in Supabase, or set up your own SMTP server. Supabase's built-in email service sends only to members of your Supabase team, and only 2 emails an hour. The seed logs an error for each user that Supabase refuses, skips that user, and still ends with "seed completed".
+5. Run the seed.
 
    ```bash
    pnpm seed --supabase=true
    ```
 
-5. Confirm each user in Supabase. For local tests only, you can turn off email confirmation before you seed.
+6. If email confirmation is on, confirm each user. If you turned it off in step 4, turn it on again: `POST /admin/accounts` depends on it (see the [README](../README.md#superadmin)).
 
 ### More workspaces
 
