@@ -242,3 +242,14 @@ export async function createPendingInvitation(
     .returning()
   return { token, id: row!.uuid }
 }
+
+/** A workspace with an owner (admin), a second admin and a user-role member. */
+export async function createWorkspaceWithAdminsAndMember(db: Db) {
+  const owner = await createAccount(db)
+  const workspaceId = await createWorkspace(db, owner)
+  const otherAdmin = await createAccount(db)
+  await addMember(db, workspaceId, otherAdmin, 'admin')
+  const member = await createAccount(db)
+  const memberId = await addMember(db, workspaceId, member, 'user')
+  return { owner, otherAdmin, member, memberId, workspaceId }
+}

@@ -11,11 +11,10 @@ import {
   workspaces,
 } from '@/schema.ts'
 import {
-  addMember,
   bearer,
   createAccount,
   createPendingInvitation,
-  createWorkspace,
+  createWorkspaceWithAdminsAndMember,
   startApp,
 } from '@/test-support/real-app.ts'
 
@@ -57,17 +56,6 @@ const INTERNAL_ERROR = {
   status: 500,
   body: { code: 500, error: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
   refused: true,
-}
-
-/** A workspace with an owner (admin), a second admin and a user-role member. */
-async function setup() {
-  const owner = await createAccount(ctx.db)
-  const workspaceId = await createWorkspace(ctx.db, owner)
-  const otherAdmin = await createAccount(ctx.db)
-  await addMember(ctx.db, workspaceId, otherAdmin, 'admin')
-  const member = await createAccount(ctx.db)
-  const memberId = await addMember(ctx.db, workspaceId, member, 'user')
-  return { owner, otherAdmin, member, memberId, workspaceId }
 }
 
 const accountRow = (id: string) => ctx.db.select().from(accounts).where(eq(accounts.uuid, id))
@@ -167,7 +155,7 @@ const cases: { action: string; changes: [string, string]; arrange: () => Promise
     action: 'workspace_deleted',
     changes: ['delete', 'workspaces'],
     arrange: async () => {
-      const { owner, workspaceId } = await setup()
+      const { owner, workspaceId } = await createWorkspaceWithAdminsAndMember(ctx.db)
       return {
         actor: owner,
         send: () =>
@@ -180,7 +168,7 @@ const cases: { action: string; changes: [string, string]; arrange: () => Promise
     action: 'workspace_owner_transferred',
     changes: ['update', 'workspaces'],
     arrange: async () => {
-      const { owner, otherAdmin, workspaceId } = await setup()
+      const { owner, otherAdmin, workspaceId } = await createWorkspaceWithAdminsAndMember(ctx.db)
       return {
         actor: owner,
         send: () =>
@@ -196,7 +184,7 @@ const cases: { action: string; changes: [string, string]; arrange: () => Promise
     action: 'member_role_updated',
     changes: ['update', 'workspace_memberships'],
     arrange: async () => {
-      const { owner, memberId, workspaceId } = await setup()
+      const { owner, memberId, workspaceId } = await createWorkspaceWithAdminsAndMember(ctx.db)
       return {
         actor: owner,
         send: () =>
@@ -212,7 +200,9 @@ const cases: { action: string; changes: [string, string]; arrange: () => Promise
     action: 'member_removed',
     changes: ['delete', 'workspace_memberships'],
     arrange: async () => {
-      const { owner, member, memberId, workspaceId } = await setup()
+      const { owner, member, memberId, workspaceId } = await createWorkspaceWithAdminsAndMember(
+        ctx.db
+      )
       return {
         actor: owner,
         send: () =>
@@ -230,7 +220,7 @@ const cases: { action: string; changes: [string, string]; arrange: () => Promise
     action: 'invitation_created',
     changes: ['insert', 'workspace_invitations'],
     arrange: async () => {
-      const { owner, workspaceId } = await setup()
+      const { owner, workspaceId } = await createWorkspaceWithAdminsAndMember(ctx.db)
       return {
         actor: owner,
         send: () =>
@@ -246,7 +236,7 @@ const cases: { action: string; changes: [string, string]; arrange: () => Promise
     action: 'invitation_cancelled',
     changes: ['update', 'workspace_invitations'],
     arrange: async () => {
-      const { owner, workspaceId } = await setup()
+      const { owner, workspaceId } = await createWorkspaceWithAdminsAndMember(ctx.db)
       const { id } = await createPendingInvitation(ctx.db, {
         workspaceId,
         email: `${randomUUID()}@example.com`,
@@ -267,7 +257,7 @@ const cases: { action: string; changes: [string, string]; arrange: () => Promise
     action: 'member_added',
     changes: ['insert', 'workspace_memberships'],
     arrange: async () => {
-      const { owner, workspaceId } = await setup()
+      const { owner, workspaceId } = await createWorkspaceWithAdminsAndMember(ctx.db)
       const email = `${randomUUID()}@example.com`
       const invitee = await createAccount(ctx.db, { email })
       const { token } = await createPendingInvitation(ctx.db, {
@@ -294,6 +284,13 @@ const cases: { action: string; changes: [string, string]; arrange: () => Promise
     },
   },
 ]
+
+it('has a case for every audit action', async () => {
+  // Imported here: the module loads config, which startApp() must set first.
+  const { AUDIT_ACTIONS } = await import('@/services/auditLog.ts')
+
+  expect(cases.map(({ action }) => action).sort()).toEqual(Object.values(AUDIT_ACTIONS).sort())
+})
 
 describe.each(cases)('$action', ({ action, changes: [event, table], arrange }) => {
   it('given the audit insert fails, when the change is requested, then 500 and nothing changes', async () => {

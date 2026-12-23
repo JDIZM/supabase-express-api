@@ -14,35 +14,50 @@ import { createDatabase } from '@/test-support/real-app.ts'
 
 const MIGRATIONS = fileURLToPath(new URL('../drizzle', import.meta.url))
 
-/** A copy of the migrations that ends at 0007. */
+/** Copies of the migrations that end at 0007 and at 0008, so a later migration cannot reach here. */
 let upTo0007: string
+let upTo0008: string
+
+async function copyMigrationsUpTo(last: number) {
+  const folder = await mkdtemp(join(tmpdir(), `migrations-000${last}-`))
+  await cp(MIGRATIONS, folder, { recursive: true })
+  const journalPath = join(folder, 'meta', '_journal.json')
+  const journal = JSON.parse(await readFile(journalPath, 'utf8'))
+  journal.entries = journal.entries.filter((entry: { idx: number }) => entry.idx <= last)
+  await writeFile(journalPath, JSON.stringify(journal))
+  return folder
+}
 
 beforeAll(async () => {
-  upTo0007 = await mkdtemp(join(tmpdir(), 'migrations-0007-'))
-  await cp(MIGRATIONS, upTo0007, { recursive: true })
-  const journalPath = join(upTo0007, 'meta', '_journal.json')
-  const journal = JSON.parse(await readFile(journalPath, 'utf8'))
-  journal.entries = journal.entries.filter((entry: { idx: number }) => entry.idx <= 7)
-  await writeFile(journalPath, JSON.stringify(journal))
+  upTo0007 = await copyMigrationsUpTo(7)
+  upTo0008 = await copyMigrationsUpTo(8)
 })
 
 afterAll(async () => {
-  if (upTo0007) await rm(upTo0007, { recursive: true, force: true })
+  for (const folder of [upTo0007, upTo0008]) {
+    if (folder) await rm(folder, { recursive: true, force: true })
+  }
 })
 
 /** A fresh database migrated to 0007. */
 async function databaseAt0007() {
   const { connection, drop } = await createDatabase()
   const client = new pg.Client(connection)
-  await client.connect()
-  await migrate(drizzle(client), { migrationsFolder: upTo0007 })
+  const stop = async () => {
+    await client.end()
+    await drop()
+  }
+  try {
+    await client.connect()
+    await migrate(drizzle(client), { migrationsFolder: upTo0007 })
+  } catch (err) {
+    await stop()
+    throw err
+  }
   return {
     client,
-    migrateToLatest: () => migrate(drizzle(client), { migrationsFolder: MIGRATIONS }),
-    stop: async () => {
-      await client.end()
-      await drop()
-    },
+    migrateTo0008: () => migrate(drizzle(client), { migrationsFolder: upTo0008 }),
+    stop,
   }
 }
 
@@ -130,7 +145,7 @@ describe('given old data with orphaned rows and mixed-case emails, when 0008 run
   beforeAll(async () => {
     database = await databaseAt0007()
     ;({ kept } = await insertOldData(database.client))
-    await database.migrateToLatest()
+    await database.migrateTo0008()
   })
 
   afterAll(async () => {
@@ -168,6 +183,24 @@ describe('given old data with orphaned rows and mixed-case emails, when 0008 run
     )
   })
 
+  it('then the case-sensitive email constraint is gone', async () => {
+    expect(
+      await select(
+        database.client,
+        "select conname from pg_constraint where conname = 'accounts_email_unique'"
+      )
+    ).toEqual([])
+  })
+
+  it('then profiles.account_id has no default', async () => {
+    expect(
+      await select(
+        database.client,
+        "select column_default from information_schema.columns where table_name = 'profiles' and column_name = 'account_id'"
+      )
+    ).toEqual([{ column_default: null }])
+  })
+
   it('then the case-insensitive email index exists', async () => {
     expect(await indexes(database.client)).toContain('accounts_email_lower_unique')
   })
@@ -194,13 +227,13 @@ it.each([
 ])(
   'given $given, when 0008 runs, then it stops and nothing changes',
   async ({ message, arrange }) => {
-    const { client, migrateToLatest, stop } = await databaseAt0007()
+    const { client, migrateTo0008, stop } = await databaseAt0007()
     onTestFinished(stop)
     await insertOldData(client)
     await arrange(client)
     const before = await snapshot(client)
 
-    await expect(migrateToLatest()).rejects.toMatchObject({
+    await expect(migrateTo0008()).rejects.toMatchObject({
       cause: { message: expect.stringContaining(message) },
     })
 
