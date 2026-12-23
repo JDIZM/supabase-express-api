@@ -183,7 +183,7 @@ export const isAuthorized = markAsAuthorizationGuard(
         throw HttpErrors.Forbidden()
       }
 
-      if (isMember && (resourcePermission.includes(role) || role === ROLES.Admin)) {
+      if (role === resourcePermission || role === ROLES.Admin) {
         return next()
       }
     }

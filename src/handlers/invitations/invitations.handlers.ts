@@ -311,7 +311,7 @@ export const acceptInvitation = asyncHandler(async (req: Request, res: Response)
       {
         action: AUDIT_ACTIONS.MEMBER_ADDED,
         entityType: ENTITY_TYPES.MEMBERSHIP,
-        entityId: membership.uuid!,
+        entityId: membership.uuid,
         actorId: accountId,
         targetId: accountId,
         workspaceId: invitation.workspaceId,

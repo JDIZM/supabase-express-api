@@ -1,26 +1,15 @@
 import { logger } from '@/helpers/index.ts'
-import type { Role } from '@/helpers/permissions.ts'
-import { workspaceMemberships, type WorkspaceMembershipInsertType } from '@/schema.ts'
+import { workspaceMemberships, type WorkspaceMembershipSelectType } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { type DbTransaction } from '@/types/database.ts'
 import { and, eq } from 'drizzle-orm'
 
-// Type guard function
-export function isValidRole(role: string): role is 'admin' | 'user' {
-  return ['admin', 'user'].includes(role)
-}
-
 export async function createMembership(
   workspaceId: string,
   accountId: string,
-  role: Role,
+  role: 'admin' | 'user',
   tx?: DbTransaction
-): Promise<WorkspaceMembershipInsertType> {
-  if (!isValidRole(role)) {
-    logger.warn({ msg: `Invalid role provided: ${role}` })
-    throw new Error('Invalid role')
-  }
-
+): Promise<WorkspaceMembershipSelectType> {
   logger.debug(
     `Creating membership for account: ${accountId} in workspace: ${workspaceId} as role: ${role}`
   )

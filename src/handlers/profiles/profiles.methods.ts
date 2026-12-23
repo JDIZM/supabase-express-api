@@ -1,5 +1,5 @@
 import { logger } from '@/helpers/index.ts'
-import { profileInsertSchema, profiles, type ProfileInsertType } from '@/schema.ts'
+import { profileInsertSchema, profiles, type ProfileSelectType } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { type DbTransaction } from '@/types/database.ts'
 import { type InferInsertModel } from 'drizzle-orm'
@@ -7,7 +7,7 @@ import { type InferInsertModel } from 'drizzle-orm'
 export async function createDbProfile(
   profile: InferInsertModel<typeof profiles>,
   tx?: DbTransaction
-): Promise<ProfileInsertType> {
+): Promise<ProfileSelectType> {
   logger.info({ msg: `Creating profile for workspace id: ${profile.workspaceId}` })
 
   const validationResult = profileInsertSchema.safeParse(profile)
