@@ -19,29 +19,40 @@ import type { Request, Response } from 'express'
 import type { z } from 'zod'
 
 /**
- * Refuse a change that would leave no active super admin. Call it inside the transaction, before
- * the update, when the change makes the target stop being an active super admin.
- * The target and every active super admin row are locked in one order (by uuid), so two changes at
- * once run one at a time, cannot both see the other super admin still standing, and cannot deadlock.
+ * Lock the target account inside the transaction and return its values before the change, so the
+ * audit row's old value is the one this change replaced. With `keepOneSuperAdmin`, also lock every
+ * active super admin and refuse a change that would leave none. Rows are locked in one order (by
+ * uuid), so two changes at once run one at a time, cannot both see the other super admin still
+ * standing, and cannot deadlock.
  */
-async function assertNotLastSuperAdmin(tx: DbTransaction, targetAccountId: string): Promise<void> {
+async function lockAccountForChange(
+  tx: DbTransaction,
+  targetAccountId: string,
+  { keepOneSuperAdmin }: { keepOneSuperAdmin: boolean }
+) {
+  const isTarget = eq(accounts.uuid, targetAccountId)
   const locked = await tx
     .select({ uuid: accounts.uuid, isSuperAdmin: accounts.isSuperAdmin, status: accounts.status })
     .from(accounts)
     .where(
-      or(
-        and(eq(accounts.isSuperAdmin, true), eq(accounts.status, 'active')),
-        eq(accounts.uuid, targetAccountId)
-      )
+      keepOneSuperAdmin
+        ? or(and(eq(accounts.isSuperAdmin, true), eq(accounts.status, 'active')), isTarget)
+        : isTarget
     )
     .orderBy(accounts.uuid)
     .for('update')
 
-  const active = locked.filter((row) => row.isSuperAdmin && row.status === 'active')
+  const target = locked.find((row) => row.uuid === targetAccountId)
+  if (!target) {
+    throw HttpErrors.NotFound('Account')
+  }
 
-  if (active.length === 1 && active[0]?.uuid === targetAccountId) {
+  const active = locked.filter((row) => row.isSuperAdmin && row.status === 'active')
+  if (keepOneSuperAdmin && active.length === 1 && active[0]?.uuid === targetAccountId) {
     throw HttpErrors.BadRequest('Cannot remove the last active super admin')
   }
+
+  return target
 }
 
 /**
@@ -154,20 +165,10 @@ export const updateAccountRole = asyncHandler(
 
     const { isSuperAdmin } = req.body as z.infer<typeof AdminRoleUpdateSchema>
 
-    // Get current account to track the change (outside transaction)
-    const [currentAccount] = await db
-      .select({ isSuperAdmin: accounts.isSuperAdmin })
-      .from(accounts)
-      .where(eq(accounts.uuid, targetAccountId))
-      .limit(1)
-
-    if (!currentAccount) {
-      throw HttpErrors.NotFound('Account')
-    }
-
-    // Update account and audit log in transaction
     const updatedAccount = await db.transaction(async (tx) => {
-      if (!isSuperAdmin) await assertNotLastSuperAdmin(tx, targetAccountId)
+      const currentAccount = await lockAccountForChange(tx, targetAccountId, {
+        keepOneSuperAdmin: !isSuperAdmin,
+      })
 
       const [account] = await tx
         .update(accounts)
@@ -216,20 +217,10 @@ export const updateAccountStatus = asyncHandler(
 
     const { status } = req.body as z.infer<typeof AccountStatusUpdateSchema>
 
-    // Get current account to track the change (outside transaction)
-    const [currentAccount] = await db
-      .select({ status: accounts.status })
-      .from(accounts)
-      .where(eq(accounts.uuid, targetAccountId))
-      .limit(1)
-
-    if (!currentAccount) {
-      throw HttpErrors.NotFound('Account')
-    }
-
-    // Update account status and audit log in transaction
     const updatedAccount = await db.transaction(async (tx) => {
-      if (status !== 'active') await assertNotLastSuperAdmin(tx, targetAccountId)
+      const currentAccount = await lockAccountForChange(tx, targetAccountId, {
+        keepOneSuperAdmin: status !== 'active',
+      })
 
       const [account] = await tx
         .update(accounts)

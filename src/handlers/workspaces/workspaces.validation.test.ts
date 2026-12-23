@@ -30,6 +30,8 @@ describe('POST /workspaces', () => {
     { name: 'an empty object', send: {} },
     { name: 'a name that is not a string', send: { name: 5 } },
     { name: 'a profile name that is not a string', send: { name: 'Team', profileName: 5 } },
+    // A blank workspace name shows as nothing in every list.
+    { name: 'a name of only spaces', send: { name: '   ' } },
   ])(
     'given $name, when creating a workspace, then 400 and nothing is created',
     async ({ send }) => {
@@ -56,6 +58,18 @@ describe('POST /workspaces', () => {
 
     expect(res.text).not.toMatch(/name|do-not-echo|secretLookingValue/)
   })
+
+  it('given a profile name of only spaces, when creating a workspace, then the profile takes the account name', async () => {
+    const account = await createAccount(ctx.db)
+
+    await request(ctx.app)
+      .post('/workspaces')
+      .set('Authorization', bearer(account))
+      .send({ name: 'Team', profileName: '   ' })
+
+    const [profile] = await ctx.db.select().from(profiles).where(eq(profiles.accountId, account))
+    expect(profile?.name).toBe('Test User')
+  })
 })
 
 describe('PATCH /workspaces/:id/profile', () => {
@@ -71,6 +85,37 @@ describe('PATCH /workspaces/:id/profile', () => {
     expect(res.status).toBe(400)
     const [profile] = await ctx.db.select().from(profiles).where(eq(profiles.accountId, account))
     expect(profile?.name).toBe('Test Profile')
+  })
+
+  it('given a name of only spaces, when updating the profile, then 400 and the profile is unchanged', async () => {
+    const account = await createAccount(ctx.db)
+    const workspaceId = await createWorkspace(ctx.db, account)
+
+    const res = await request(ctx.app)
+      .patch(`/workspaces/${workspaceId}/profile`)
+      .set('Authorization', bearer(account))
+      .send({ name: '   ' })
+
+    expect(res.status).toBe(400)
+    const [profile] = await ctx.db.select().from(profiles).where(eq(profiles.accountId, account))
+    expect(profile?.name).toBe('Test Profile')
+  })
+
+  it('given a member with no profile, when updating the profile, then 404 saying the profile was not found', async () => {
+    const owner = await createAccount(ctx.db)
+    const workspaceId = await createWorkspace(ctx.db, owner)
+    const member = await createAccount(ctx.db)
+    await ctx.db
+      .insert(workspaceMemberships)
+      .values({ workspaceId, accountId: member, role: 'user' })
+
+    const res = await request(ctx.app)
+      .patch(`/workspaces/${workspaceId}/profile`)
+      .set('Authorization', bearer(member))
+      .send({ name: 'Renamed' })
+
+    expect(res.status).toBe(404)
+    expect(res.body.message).toBe('Profile not found')
   })
 })
 

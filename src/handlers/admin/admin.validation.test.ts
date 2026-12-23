@@ -30,6 +30,18 @@ describe('admin write routes', () => {
     expect(await ctx.db.$count(accounts)).toBe(before)
   })
 
+  it('given a full name of only spaces, when creating an account, then 400 and no account is added', async () => {
+    const before = await ctx.db.$count(accounts)
+
+    const res = await asSuperAdmin(request(ctx.app).post('/admin/accounts')).send({
+      email: 'blank-name@example.com',
+      fullName: '   ',
+    })
+
+    expect(res.status).toBe(400)
+    expect(await ctx.db.$count(accounts)).toBe(before)
+  })
+
   it('given an account id that is not a uuid, when changing a status, then 400', async () => {
     const res = await asSuperAdmin(request(ctx.app).put('/admin/accounts/abc/status')).send({
       status: 'suspended',
