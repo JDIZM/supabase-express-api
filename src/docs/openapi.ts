@@ -201,7 +201,7 @@ registry.registerPath({
   tags: ['Workspaces'],
   request: { body: { content: json(WorkspaceCreateSchema) } },
   responses: {
-    200: success('Workspace created successfully', CreateWorkspaceDataSchema),
+    201: success('Workspace created successfully', CreateWorkspaceDataSchema),
     ...badRequest,
     ...signedIn,
   },
