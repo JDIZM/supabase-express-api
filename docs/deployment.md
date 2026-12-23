@@ -19,15 +19,19 @@ docker build . --tag node-express
 # Build for a specific platform
 docker build . --tag node-express --platform linux/amd64
 
-# Run with the values in .env
-docker run -d -p 4000:4000 --env-file .env -e NODE_ENV=production node-express
+# Run with the values in .env and a database on your machine (local test only)
+docker run -d -p 4000:4000 --env-file .env -e NODE_ENV=production \
+  --add-host=host.docker.internal:host-gateway \
+  -e DATABASE_URL='postgresql://postgres:postgres@host.docker.internal:5432/postgres?sslmode=disable' \
+  node-express
 
 # Make sure that it runs
 curl localhost:4000/health
 ```
 
 - `-e NODE_ENV=production` wins over the value in `.env`. The [production rules](#production-configuration) then apply, so a `.env` made for development can stop startup.
-- Inside a container, `localhost` is the container. Set the database host to an address that the container can reach.
+- The `.env` from the quick start cannot reach the database as it is. Inside a container, `localhost` is the container, not your machine.
+- With `POSTGRES_*`, production also uses TLS, which the local Postgres does not have. The `DATABASE_URL` in the example fixes both.
 - `.env` files do not go into the image. Give the values when you start the container.
 - The image has a `HEALTHCHECK` that calls `GET /health` on `PORT` (4000 by default). It shows that the app answers, not that the database works.
 
@@ -35,18 +39,12 @@ To deploy, push the image to a registry and run it on your host. For example, [D
 
 ## Production configuration
 
-Set these on your host:
+Set the variables in the [README configuration table](../README.md#configuration) on your host, with `NODE_ENV=production`. The Docker image already sets `NODE_ENV`. Production adds these rules:
 
-| Variable | Value |
-| --- | --- |
-| `NODE_ENV` | `production` |
-| `APP_URL` | The public URL of the API |
-| `SUPABASE_URL` | Your project URL. The host must end in `.supabase.co` or `.supabase.in`. For another host, also set `ALLOW_CUSTOM_SUPABASE_HOST=true` |
-| `SUPABASE_PUBLISHABLE_KEY` | The publishable key |
-| `SUPABASE_SECRET_KEY` | The secret key. See the [README](../README.md#configuration) for what needs it |
-| `CORS_ORIGINS` | The origins of your web apps. Without it, browsers cannot call the API |
-| `TRUST_PROXY` | The number of proxies in front of the app |
-| `DATABASE_URL` or `POSTGRES_*` | See [Database connection](#database-connection) |
+- `SUPABASE_URL` must have a host that ends in `.supabase.co` or `.supabase.in`. For another host, also set `ALLOW_CUSTOM_SUPABASE_HOST=true`.
+- The database connection follows the rules in [Database connection](#database-connection).
+
+`APP_URL` is the server address in the OpenAPI document. Production does not serve that document, so you do not have to set it.
 
 To send errors to Sentry, set `SENTRY_DSN` and `FEATURE_FLAG_SENTRY_PRODUCTION=true`. `SENTRY_SAMPLE_RATE` is the share of requests that Sentry traces, from `0` to `1`. The default is `0.1`.
 

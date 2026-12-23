@@ -20,7 +20,7 @@ You need:
 - Docker, to run Postgres
 - A [Supabase](https://supabase.com/) project, for sign-in
 
-1. Turn on pnpm. The corepack in older Node releases cannot start pnpm 12, so update it first.
+1. Turn on pnpm with corepack, the tool that installs pnpm. The corepack in older Node releases cannot start pnpm 12, so update it first.
 
    ```bash
    npm install --global corepack@latest
@@ -40,15 +40,27 @@ You need:
    - Set `POSTGRES_HOST=localhost`. The example value, `db`, works only inside Docker Compose.
    - Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` to the values of your Supabase project.
 
-4. Start Postgres, create the tables and add the sample data.
+4. Start Postgres.
 
    ```bash
    docker compose up -d db
+   ```
+
+5. Wait a few seconds for Postgres to start. Then create the tables.
+
+   ```bash
    pnpm migrate
+   ```
+
+   If `pnpm migrate` fails with exit code 1, run it again.
+
+6. Add the sample data.
+
+   ```bash
    pnpm seed
    ```
 
-5. Start the API.
+7. Start the API.
 
    ```bash
    pnpm dev
@@ -56,11 +68,17 @@ You need:
 
 Open <http://localhost:4000/docs> to read and try the routes. The OpenAPI file is at <http://localhost:4000/openapi.json>.
 
-The sample accounts are only in your database, so they cannot sign in. To sign in, create an account with `POST /signup`, or [seed Supabase too](docs/database.md#sample-data). If email confirmation is on in Supabase, confirm the email before you log in.
+The sample accounts are only in your database, so they cannot sign in. To sign in, create an account with `POST /signup`, or [seed Supabase too](docs/database.md#sample-data). The second way needs an empty database. If email confirmation is on in Supabase, confirm the email before you log in.
+
+To get a SuperAdmin who can sign in, first create an account with `POST /signup`. Then set the flag on that account, with the email in lower case. For the database from the quick start:
+
+```bash
+docker compose exec db psql -U postgres -d postgres -c "update accounts set is_super_admin = true where email = 'you@example.com';"
+```
 
 ## Configuration
 
-The app reads its configuration from environment variables and from `.env`. If both set a variable, the environment wins. A missing or invalid value stops startup with a message that names it.
+The app reads its configuration from environment variables and from `.env`. If both set a variable, the environment wins. A missing or invalid value stops startup with an error message. The message can name the configuration key, not the variable. For example, a bad `POSTGRES_PORT` shows as `db_port`.
 
 These are the variables you are most likely to set:
 
@@ -108,7 +126,7 @@ The docs page at `/docs` has the input and the replies of each route.
 
 | Route | What it does | Who can use it |
 | --- | --- | --- |
-| `GET /me` | Your account and your profiles | Signed in |
+| `GET /me` | Your account, your workspaces, and your profile and role in each | Signed in |
 | `GET /workspaces` | The workspaces you are a member of | Signed in |
 | `POST /workspaces` | Create a workspace. Answers 201 | Signed in |
 | `GET /workspaces/:id` | One workspace and its members | Member |
