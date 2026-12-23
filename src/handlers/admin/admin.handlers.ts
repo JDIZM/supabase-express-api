@@ -1,6 +1,6 @@
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
-import { asyncHandler, getSingleParam } from '@/helpers/request.ts'
+import { asyncHandler, getSingleParam, requireAccountId } from '@/helpers/request.ts'
 import type {
   AccountCreateSchema,
   AccountStatusUpdateSchema,
@@ -95,13 +95,7 @@ export const listAllAccounts = asyncHandler(async (req: Request, res: Response):
 export const createAccountForUser = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const { email, fullName, phone, isSuperAdmin } = req.body as z.infer<typeof AccountCreateSchema>
-    const { accountId } = req
-
-    if (!accountId) {
-      const response = apiResponse.error(HttpErrors.Unauthorized())
-      res.status(response.code).send(response)
-      return
-    }
+    const accountId = requireAccountId(req)
 
     // Create account and audit log in transaction
     const newAccount = await db
@@ -155,12 +149,6 @@ export const createAccountForUser = asyncHandler(
         throw err
       })
 
-    if (!newAccount) {
-      const response = apiResponse.error(HttpErrors.DatabaseError('Failed to create account'))
-      res.status(response.code).send(response)
-      return
-    }
-
     const response = apiResponse.success(
       HttpStatusCode.CREATED,
       { account: newAccount },
@@ -178,13 +166,7 @@ export const createAccountForUser = asyncHandler(
 export const updateAccountRole = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const targetAccountId = getSingleParam(req.params.id)
-    const { accountId } = req
-
-    if (!accountId) {
-      const response = apiResponse.error(HttpErrors.Unauthorized())
-      res.status(response.code).send(response)
-      return
-    }
+    const accountId = requireAccountId(req)
 
     const { isSuperAdmin } = req.body as z.infer<typeof AdminRoleUpdateSchema>
 
@@ -228,12 +210,6 @@ export const updateAccountRole = asyncHandler(
       return account
     })
 
-    if (!updatedAccount) {
-      const response = apiResponse.error(HttpErrors.NotFound('Account'))
-      res.status(response.code).send(response)
-      return
-    }
-
     const response = apiResponse.success(
       HttpStatusCode.OK,
       { account: updatedAccount },
@@ -251,13 +227,7 @@ export const updateAccountRole = asyncHandler(
 export const updateAccountStatus = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const targetAccountId = getSingleParam(req.params.id)
-    const { accountId } = req
-
-    if (!accountId) {
-      const response = apiResponse.error(HttpErrors.Unauthorized())
-      res.status(response.code).send(response)
-      return
-    }
+    const accountId = requireAccountId(req)
 
     const { status } = req.body as z.infer<typeof AccountStatusUpdateSchema>
 
@@ -300,12 +270,6 @@ export const updateAccountStatus = asyncHandler(
 
       return account
     })
-
-    if (!updatedAccount) {
-      const response = apiResponse.error(HttpErrors.NotFound('Account'))
-      res.status(response.code).send(response)
-      return
-    }
 
     const response = apiResponse.success(
       HttpStatusCode.OK,

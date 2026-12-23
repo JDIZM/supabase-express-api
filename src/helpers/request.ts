@@ -1,4 +1,20 @@
 import type { NextFunction, Request, Response } from 'express'
+import { HttpErrors } from './Http.ts'
+
+// The middleware sets both values before a handler runs, so these throw only if a route is wired
+// without it.
+
+/** The signed-in account's id, set by isAuthenticated. */
+export function requireAccountId(req: Request): string {
+  if (!req.accountId) throw HttpErrors.Unauthorized()
+  return req.accountId
+}
+
+/** The workspace id isAuthorized resolved and checked. Read it here, not from req.params.id. */
+export function requireWorkspaceId(req: Request): string {
+  if (!req.workspaceId) throw HttpErrors.MissingParameter('Workspace ID')
+  return req.workspaceId
+}
 
 /**
  * Express 5's ParamsDictionary types every param value as `string | string[]` (path-to-regexp v8

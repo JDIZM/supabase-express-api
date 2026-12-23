@@ -3,7 +3,12 @@ import { createMembership } from '@/handlers/memberships/memberships.methods.ts'
 import { createDbProfile } from '@/handlers/profiles/profiles.methods.ts'
 import { lockWorkspace } from '@/handlers/workspaces/workspaces.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
-import { asyncHandler, getSingleParam } from '@/helpers/request.ts'
+import {
+  asyncHandler,
+  getSingleParam,
+  requireAccountId,
+  requireWorkspaceId,
+} from '@/helpers/request.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import type { InvitationAcceptSchema, InvitationCreateSchema } from '@/request-schemas.ts'
 import { accounts, workspaceInvitations, workspaceMemberships } from '@/schema.ts'
@@ -35,14 +40,10 @@ const invitationColumns = {
  * Body: { email: string, role: "admin" | "user" }
  */
 export const createInvitation = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  // req.workspaceId is the id isAuthorized resolved and checked.
-  const { workspaceId, accountId } = req
+  const workspaceId = requireWorkspaceId(req)
+  const accountId = requireAccountId(req)
 
   const body = req.body as z.infer<typeof InvitationCreateSchema>
-
-  if (!workspaceId || !accountId) {
-    throw HttpErrors.MissingParameter('Workspace ID')
-  }
 
   const email = body.email.toLowerCase()
   const token = randomBytes(32).toString('base64url')
@@ -134,11 +135,7 @@ export const createInvitation = asyncHandler(async (req: Request, res: Response)
  * Requires: Admin role in the workspace
  */
 export const listInvitations = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const { workspaceId } = req
-
-  if (!workspaceId) {
-    throw HttpErrors.MissingParameter('Workspace ID')
-  }
+  const workspaceId = requireWorkspaceId(req)
 
   const invitations = await db
     .select(invitationColumns)
@@ -163,12 +160,9 @@ export const listInvitations = asyncHandler(async (req: Request, res: Response):
  * Requires: Admin role in the workspace
  */
 export const cancelInvitation = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const { workspaceId, accountId } = req
+  const workspaceId = requireWorkspaceId(req)
+  const accountId = requireAccountId(req)
   const invitationId = getSingleParam(req.params.invitationId)
-
-  if (!workspaceId || !accountId) {
-    throw HttpErrors.MissingParameter('Workspace ID')
-  }
 
   const cancelled = await db.transaction(async (tx) => {
     // The workspace id in the filter is what stops an admin of one workspace cancelling another's.
@@ -221,13 +215,10 @@ export const cancelInvitation = asyncHandler(async (req: Request, res: Response)
  * Body: { token: string }
  */
 export const acceptInvitation = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const { accountId, email } = req
+  const accountId = requireAccountId(req)
+  const { email } = req
 
   const { token } = req.body as z.infer<typeof InvitationAcceptSchema>
-
-  if (!accountId) {
-    throw HttpErrors.Unauthorized('Authentication required')
-  }
 
   const result = await db.transaction(async (tx) => {
     const [found] = await tx

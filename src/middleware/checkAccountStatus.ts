@@ -1,4 +1,5 @@
 import { logger } from '@/helpers/index.ts'
+import { requireAccountId } from '@/helpers/request.ts'
 import { AccountStatus, accounts } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { eq } from 'drizzle-orm'
@@ -15,13 +16,7 @@ export const checkAccountStatus = async (
   res: Response,
   next: NextFunction
 ): Promise<void> => {
-  const { accountId } = req
-
-  if (!accountId) {
-    const response = apiResponse.error(HttpErrors.Unauthorized('Authentication required'))
-    res.status(response.code).send(response)
-    return
-  }
+  const accountId = requireAccountId(req)
 
   // A database fault is left to reach errorHandler, which reports it and sends the generic 500.
   const [account] = await db

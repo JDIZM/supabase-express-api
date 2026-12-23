@@ -1,7 +1,12 @@
 import { lockWorkspace } from '@/handlers/workspaces/workspaces.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
-import { asyncHandler, getSingleParam } from '@/helpers/request.ts'
+import {
+  asyncHandler,
+  getSingleParam,
+  requireAccountId,
+  requireWorkspaceId,
+} from '@/helpers/request.ts'
 import type { MemberRoleUpdateSchema } from '@/request-schemas.ts'
 import { accounts, profiles, workspaceInvitations, workspaceMemberships } from '@/schema.ts'
 import { AUDIT_ACTIONS, ENTITY_TYPES, createAuditLog } from '@/services/auditLog.ts'
@@ -64,15 +69,7 @@ async function assertNotLastAdmin(tx: DbTransaction, workspaceId: string): Promi
  */
 export const getWorkspaceMembers = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    // req.workspaceId is set by isAuthorized on this (workspace-scoped) route, and is guaranteed
-    // to agree with req.params.id by the time a handler runs.
-    const workspaceId = req.workspaceId
-
-    if (!workspaceId) {
-      const response = apiResponse.error(HttpErrors.MissingParameter('Workspace ID'))
-      res.status(response.code).send(response)
-      return
-    }
+    const workspaceId = requireWorkspaceId(req)
 
     // Get all members with their roles and account info
     const members = await db
@@ -123,19 +120,11 @@ export const getWorkspaceMembers = asyncHandler(
  * Body: { role: "admin" | "user" }
  */
 export const updateMemberRole = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  // See getWorkspaceMembers above: req.workspaceId is the resolved, isAuthorized-verified id.
-  const workspaceId = req.workspaceId
+  const workspaceId = requireWorkspaceId(req)
+  const accountId = requireAccountId(req)
   const memberId = getSingleParam(req.params.memberId)
 
   const { role } = req.body as z.infer<typeof MemberRoleUpdateSchema>
-
-  if (!workspaceId || !memberId) {
-    const response = apiResponse.error(
-      HttpErrors.ValidationFailed('Workspace ID and Member ID are required')
-    )
-    res.status(response.code).send(response)
-    return
-  }
 
   const updatedMembership = await db.transaction(async (tx) => {
     const membership = await lockMembership(tx, workspaceId, memberId, role === 'user')
@@ -168,7 +157,7 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
           action: AUDIT_ACTIONS.MEMBER_ROLE_UPDATED,
           entityType: ENTITY_TYPES.MEMBERSHIP,
           entityId: memberId,
-          actorId: req.accountId!,
+          actorId: accountId,
           targetId: membership.accountId,
           workspaceId,
           details: { oldRole: membership.role, newRole: role },
@@ -197,17 +186,9 @@ export const updateMemberRole = asyncHandler(async (req: Request, res: Response)
  * Requires: Admin role in the workspace. The workspace owner cannot be removed by anyone.
  */
 export const removeMember = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  // See getWorkspaceMembers above: req.workspaceId is the resolved, isAuthorized-verified id.
-  const workspaceId = req.workspaceId
+  const workspaceId = requireWorkspaceId(req)
+  const accountId = requireAccountId(req)
   const memberId = getSingleParam(req.params.memberId)
-
-  if (!workspaceId || !memberId) {
-    const response = apiResponse.error(
-      HttpErrors.ValidationFailed('Workspace ID and Member ID are required')
-    )
-    res.status(response.code).send(response)
-    return
-  }
 
   await db.transaction(async (tx) => {
     const membershipToRemove = await lockMembership(tx, workspaceId, memberId, true)
@@ -255,7 +236,7 @@ export const removeMember = asyncHandler(async (req: Request, res: Response): Pr
         action: AUDIT_ACTIONS.MEMBER_REMOVED,
         entityType: ENTITY_TYPES.MEMBERSHIP,
         entityId: memberId,
-        actorId: req.accountId!,
+        actorId: accountId,
         targetId: membershipToRemove.accountId,
         workspaceId,
         details: { role: membershipToRemove.role },
