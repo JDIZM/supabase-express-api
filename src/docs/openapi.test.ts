@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import request from 'supertest'
 import type { z } from 'zod'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -6,9 +7,14 @@ import { workspaceMemberships } from '@/schema.ts'
 import {
   addMember,
   bearer,
+  CORRECT_PASSWORD,
   createAccount,
+  createPendingInvitation,
   createWorkspace,
+  createWorkspaceWithAdminsAndMember,
   startApp,
+  SUPABASE_DOWN,
+  supabaseStub,
 } from '@/test-support/real-app.ts'
 
 let ctx: Awaited<ReturnType<typeof startApp>>
@@ -24,7 +30,8 @@ afterAll(async () => {
   await ctx?.stop()
 })
 
-// Served by the app but not part of the API contract.
+// Served by the app but not part of the API contract: the only routes the spec leaves out, and the
+// only ones that need no reply case below.
 const NOT_DOCUMENTED = ['GET /docs', 'GET /openapi.json']
 
 type Layer = { route?: { path: string; stack: { method?: string; handle?: unknown }[] } }
@@ -137,6 +144,15 @@ describe('a reply matches the schema the spec registers for it', () => {
   let workspaceId: string
   let memberMembershipId: string
   let deletableWorkspaceId: string
+  let noProfileMember: string
+  let transfer: Awaited<ReturnType<typeof createWorkspaceWithAdminsAndMember>>
+  let otherAccount: string
+  let invitee: string
+  let acceptToken: string
+  let memberToken: string
+  let cancelId: string
+
+  const inviteeEmail = 'invitee@example.com'
 
   beforeAll(async () => {
     owner = await createAccount(ctx.db)
@@ -144,18 +160,81 @@ describe('a reply matches the schema the spec registers for it', () => {
     workspaceId = await createWorkspace(ctx.db, owner)
     memberMembershipId = await addMember(ctx.db, workspaceId, await createAccount(ctx.db), 'user')
     // A membership with no profile row, which GET /workspaces/{id} reports as a null profile.
+    noProfileMember = await createAccount(ctx.db)
     await ctx.db
       .insert(workspaceMemberships)
-      .values({ workspaceId, accountId: await createAccount(ctx.db), role: 'user' })
+      .values({ workspaceId, accountId: noProfileMember, role: 'user' })
     deletableWorkspaceId = await createWorkspace(ctx.db, owner)
+    transfer = await createWorkspaceWithAdminsAndMember(ctx.db)
+    otherAccount = await createAccount(ctx.db)
+    invitee = await createAccount(ctx.db, { email: inviteeEmail })
+    const invite = (email: string) =>
+      createPendingInvitation(ctx.db, { workspaceId, email, createdBy: owner })
+    acceptToken = (await invite(inviteeEmail)).token
+    memberToken = (await invite('member@example.com')).token
+    cancelId = (await invite('cancelled@example.com')).id
   })
 
   const get = (path: string, as: () => string) =>
     request(ctx.app).get(path).set('Authorization', bearer(as()))
 
+  const login = (password: string) =>
+    request(ctx.app)
+      .post('/login')
+      .send({ email: `${owner}@example.com`, password })
+
+  const refresh = (refreshToken: string) => request(ctx.app).post('/refresh').send({ refreshToken })
+
+  const signUp = (email: string) =>
+    request(ctx.app)
+      .post('/signup')
+      .send({ email, password: CORRECT_PASSWORD, fullName: 'Signed Up' })
+
+  // A new Supabase user with no session, as with email confirmation on.
+  const supabaseCreatesUser = () =>
+    supabaseStub.signUp.mockResolvedValueOnce({
+      data: { user: { id: randomUUID(), identities: [{}] }, session: null },
+      error: null,
+    })
+
+  const accept = (token: string, accountId: string, email: string) =>
+    request(ctx.app)
+      .post('/invitations/accept')
+      .set('Authorization', bearer(accountId, email))
+      .send({ token })
+
   // Each case sends one request and names the route in the spec that documents it.
-  // Order matters: the audit log has a row only once an account has been created.
+  // Cases run in order and some rely on an earlier one: a repeat request is what gets the 400 and
+  // 409 replies, and the audit log has a row only once an account has been created.
+  // GET and DELETE /workspaces/{id} have no 404 case: authorization answers 403 for a workspace
+  // that is gone, so only a race can reach it.
   const cases: [route: string, status: number, send: () => PromiseLike<request.Response>][] = [
+    ['GET /health', 200, () => request(ctx.app).get('/health')],
+    ['POST /login', 200, () => login(CORRECT_PASSWORD)],
+    ['POST /login', 401, () => login('wrong-password')],
+    ['POST /login', 503, () => login(SUPABASE_DOWN)],
+    ['POST /refresh', 200, () => refresh(`refresh:${owner}`)],
+    ['POST /refresh', 401, () => refresh('unknown-token')],
+    ['POST /refresh', 503, () => refresh(SUPABASE_DOWN)],
+    [
+      'POST /signup',
+      200,
+      () => {
+        supabaseCreatesUser()
+        return signUp('signup@example.com')
+      },
+    ],
+    // The stub's default reply is a Supabase error.
+    ['POST /signup', 401, () => signUp('refused@example.com')],
+    [
+      'POST /signup',
+      500,
+      () => {
+        // The email already has an accounts row, so the insert fails.
+        supabaseCreatesUser()
+        return signUp(inviteeEmail)
+      },
+    ],
     ['GET /me', 200, () => get('/me', () => owner)],
     ['GET /workspaces', 200, () => get('/workspaces', () => owner)],
     [
@@ -176,11 +255,97 @@ describe('a reply matches the schema the spec registers for it', () => {
           .set('Authorization', bearer(owner))
           .send({ name: 'Renamed' }),
     ],
+    [
+      'PATCH /workspaces/{id}/profile',
+      404,
+      () =>
+        request(ctx.app)
+          .patch(`/workspaces/${workspaceId}/profile`)
+          .set('Authorization', bearer(noProfileMember))
+          .send({ name: 'Renamed' }),
+    ],
     ['GET /workspaces/{id}', 200, () => get(`/workspaces/${workspaceId}`, () => owner)],
+    [
+      'PUT /workspaces/{id}/owner',
+      200,
+      () =>
+        request(ctx.app)
+          .put(`/workspaces/${transfer.workspaceId}/owner`)
+          .set('Authorization', bearer(transfer.owner))
+          .send({ accountId: transfer.otherAdmin }),
+    ],
     [
       'GET /workspaces/{id}/members',
       200,
       () => get(`/workspaces/${workspaceId}/members`, () => owner),
+    ],
+    [
+      'POST /workspaces/{id}/members',
+      201,
+      () =>
+        request(ctx.app)
+          .post(`/workspaces/${workspaceId}/members`)
+          .set('Authorization', bearer(owner))
+          .send({ email: 'new-person@example.com', role: 'user' }),
+    ],
+    [
+      'POST /workspaces/{id}/members',
+      409,
+      () =>
+        request(ctx.app)
+          .post(`/workspaces/${workspaceId}/members`)
+          .set('Authorization', bearer(owner))
+          .send({ email: 'new-person@example.com', role: 'user' }),
+    ],
+    [
+      'GET /workspaces/{id}/invitations',
+      200,
+      async () => {
+        const res = await get(`/workspaces/${workspaceId}/invitations`, () => owner)
+        // An empty list parses with any item schema, so the case would prove nothing.
+        expect(res.body.data.invitations.length).toBeGreaterThan(0)
+        return res
+      },
+    ],
+    [
+      'DELETE /workspaces/{id}/invitations/{invitationId}',
+      200,
+      () =>
+        request(ctx.app)
+          .delete(`/workspaces/${workspaceId}/invitations/${cancelId}`)
+          .set('Authorization', bearer(owner)),
+    ],
+    [
+      'DELETE /workspaces/{id}/invitations/{invitationId}',
+      404,
+      () =>
+        request(ctx.app)
+          .delete(`/workspaces/${workspaceId}/invitations/${randomUUID()}`)
+          .set('Authorization', bearer(owner)),
+    ],
+    ['POST /invitations/accept', 403, () => accept(acceptToken, otherAccount, 'other@example.com')],
+    ['POST /invitations/accept', 404, () => accept('unknown-token', invitee, inviteeEmail)],
+    ['POST /invitations/accept', 200, () => accept(acceptToken, invitee, inviteeEmail)],
+    ['POST /invitations/accept', 400, () => accept(acceptToken, invitee, inviteeEmail)],
+    // The signed-in account is already a member; its token carries the invited email.
+    ['POST /invitations/accept', 409, () => accept(memberToken, owner, 'member@example.com')],
+    [
+      'PUT /workspaces/{id}/members/{memberId}/role',
+      200,
+      () =>
+        request(ctx.app)
+          .put(`/workspaces/${workspaceId}/members/${memberMembershipId}/role`)
+          .set('Authorization', bearer(owner))
+          .send({ role: 'admin' }),
+    ],
+    [
+      'PUT /workspaces/{id}/members/{memberId}/role',
+      404,
+      () =>
+        request(ctx.app)
+          .put(`/workspaces/${workspaceId}/members/${randomUUID()}/role`)
+          .set('Authorization', bearer(owner))
+          .send({ role: 'admin' }),
     ],
     [
       'DELETE /workspaces/{id}/members/{memberId}',
@@ -188,6 +353,14 @@ describe('a reply matches the schema the spec registers for it', () => {
       () =>
         request(ctx.app)
           .delete(`/workspaces/${workspaceId}/members/${memberMembershipId}`)
+          .set('Authorization', bearer(owner)),
+    ],
+    [
+      'DELETE /workspaces/{id}/members/{memberId}',
+      404,
+      () =>
+        request(ctx.app)
+          .delete(`/workspaces/${workspaceId}/members/${randomUUID()}`)
           .set('Authorization', bearer(owner)),
     ],
     [
@@ -207,6 +380,51 @@ describe('a reply matches the schema the spec registers for it', () => {
           .set('Authorization', bearer(superAdmin))
           .send({ email: 'created@example.com', fullName: 'Created', isSuperAdmin: false }),
     ],
+    [
+      'POST /admin/accounts',
+      409,
+      () =>
+        request(ctx.app)
+          .post('/admin/accounts')
+          .set('Authorization', bearer(superAdmin))
+          .send({ email: 'created@example.com', fullName: 'Created' }),
+    ],
+    [
+      'PUT /admin/accounts/{id}/role',
+      200,
+      () =>
+        request(ctx.app)
+          .put(`/admin/accounts/${otherAccount}/role`)
+          .set('Authorization', bearer(superAdmin))
+          .send({ isSuperAdmin: true }),
+    ],
+    [
+      'PUT /admin/accounts/{id}/role',
+      404,
+      () =>
+        request(ctx.app)
+          .put(`/admin/accounts/${randomUUID()}/role`)
+          .set('Authorization', bearer(superAdmin))
+          .send({ isSuperAdmin: true }),
+    ],
+    [
+      'PUT /admin/accounts/{id}/status',
+      200,
+      () =>
+        request(ctx.app)
+          .put(`/admin/accounts/${otherAccount}/status`)
+          .set('Authorization', bearer(superAdmin))
+          .send({ status: 'suspended' }),
+    ],
+    [
+      'PUT /admin/accounts/{id}/status',
+      404,
+      () =>
+        request(ctx.app)
+          .put(`/admin/accounts/${randomUUID()}/status`)
+          .set('Authorization', bearer(superAdmin))
+          .send({ status: 'suspended' }),
+    ],
     ['GET /admin/accounts', 200, () => get('/admin/accounts', () => superAdmin)],
     ['GET /admin/workspaces', 200, () => get('/admin/workspaces', () => superAdmin)],
     ['GET /admin/memberships', 200, () => get('/admin/memberships', () => superAdmin)],
@@ -222,6 +440,12 @@ describe('a reply matches the schema the spec registers for it', () => {
       },
     ],
   ]
+
+  it('given every route on the app, when read against the cases, then each has a success case', () => {
+    const covered = cases.filter(([, status]) => status < 300).map(([route]) => route)
+
+    expect([...new Set(covered)].sort()).toEqual(routesOnApp())
+  })
 
   it.each(cases)(
     'given %s, when it answers %i, then the body parses with the spec schema and nothing is left over',
