@@ -12,17 +12,11 @@
  * - Run seed first: `pnpm seed`
  * - Then add workspaces: `pnpm dev:workspace --email=alice@acmecorp.com --name="New Project"`
  */
+import { createMembership } from '@/handlers/memberships/memberships.methods.ts'
+import { createDbProfile } from '@/handlers/profiles/profiles.methods.ts'
+import { createDbWorkspace } from '@/handlers/workspaces/workspaces.methods.ts'
 import { logger } from '@/helpers/index.ts'
-import {
-  accounts,
-  profiles,
-  workspaceMemberships,
-  workspaces,
-  type AccountSelectType,
-  type ProfileSelectType,
-  type WorkspaceMembershipInsertType,
-  type WorkspaceSelectType,
-} from '@/schema.ts'
+import { accounts, type AccountSelectType } from '@/schema.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { sql } from 'drizzle-orm'
 
@@ -30,7 +24,6 @@ interface CreateWorkspaceOptions {
   accountEmail: string
   workspaceName: string
   profileName?: string
-  role?: 'admin' | 'user'
 }
 
 async function findAccountByEmail(email: string): Promise<AccountSelectType | null> {
@@ -42,12 +35,9 @@ async function findAccountByEmail(email: string): Promise<AccountSelectType | nu
   return account || null
 }
 
-async function createWorkspaceForAccount(options: CreateWorkspaceOptions): Promise<{
-  workspace: WorkspaceSelectType
-  profile: ProfileSelectType
-  membership: WorkspaceMembershipInsertType
-}> {
-  const { accountEmail, workspaceName, profileName, role = 'admin' } = options
+/** The account is the owner, so it gets the admin role: without one, nobody could manage it. */
+async function createWorkspaceForAccount(options: CreateWorkspaceOptions): Promise<void> {
+  const { accountEmail, workspaceName, profileName } = options
 
   logger.info(`Creating workspace "${workspaceName}" for account: ${accountEmail}`)
 
@@ -57,60 +47,32 @@ async function createWorkspaceForAccount(options: CreateWorkspaceOptions): Promi
     throw new Error(`Account with email ${accountEmail} not found`)
   }
 
-  // Create workspace
-  const [workspace] = await db
-    .insert(workspaces)
-    .values({
-      name: workspaceName,
-      description: `Development workspace: ${workspaceName}`,
-      accountId: account.uuid,
-    })
-    .returning()
+  await db.transaction(async (tx) => {
+    const workspace = await createDbWorkspace(
+      {
+        name: workspaceName,
+        description: `Development workspace: ${workspaceName}`,
+        accountId: account.uuid,
+      },
+      tx
+    )
+    await createDbProfile(
+      {
+        name: profileName || account.fullName?.split(' ')[0] || 'Dev User',
+        workspaceId: workspace.uuid,
+        accountId: account.uuid,
+      },
+      tx
+    )
+    await createMembership(workspace.uuid, account.uuid, 'admin', tx)
+  })
 
-  if (!workspace) {
-    throw new Error('Failed to create workspace')
-  }
-
-  logger.info(`✓ Created workspace: ${workspace.name} (${workspace.uuid})`)
-
-  // Create profile
-  const [profile] = await db
-    .insert(profiles)
-    .values({
-      name: profileName || account.fullName?.split(' ')[0] || 'Dev User',
-      workspaceId: workspace.uuid,
-      accountId: account.uuid,
-    })
-    .returning()
-
-  if (!profile) {
-    throw new Error('Failed to create profile')
-  }
-
-  logger.info(`✓ Created profile: ${profile.name} (${profile.uuid})`)
-
-  // Create membership
-  const [membership] = await db
-    .insert(workspaceMemberships)
-    .values({
-      role,
-      workspaceId: workspace.uuid,
-      accountId: account.uuid,
-    })
-    .returning()
-
-  if (!membership) {
-    throw new Error('Failed to create membership')
-  }
-
-  logger.info(`✓ Created membership with role: ${membership.role}`)
-
-  return { workspace, profile, membership }
+  logger.info(`✓ Created workspace: ${workspaceName}`)
 }
 
 async function createMultipleWorkspaces(
   accountEmail: string,
-  workspaceConfigs: Array<{ name: string; profileName?: string; role?: 'admin' | 'user' }>
+  workspaceConfigs: Array<{ name: string; profileName?: string }>
 ): Promise<void> {
   logger.info(`Creating ${workspaceConfigs.length} workspaces for ${accountEmail}`)
 
@@ -120,7 +82,6 @@ async function createMultipleWorkspaces(
         accountEmail,
         workspaceName: config.name,
         profileName: config.profileName,
-        role: config.role,
       })
     } catch (error) {
       logger.error(`Failed to create workspace "${config.name}": ${error}`)
@@ -167,10 +128,10 @@ async function main(): Promise<void> {
     logger.info('  # Create single workspace')
     logger.info("  pnpm dev:workspace --email=alice@acmecorp.com --name='Test Workspace'")
     logger.info('  # Create multiple workspaces')
-    logger.info('  pnpm dev:workspaces --email=bob@techstartup.com')
-    logger.info('  # Create workspace with specific profile name and role')
+    logger.info('  pnpm dev:workspace --email=bob@techstartup.com')
+    logger.info('  # Create workspace with a specific profile name')
     logger.info(
-      "  pnpm dev:workspace --email=david@acmecorp.com --name='Client Project' --profile='David Chen' --role=user"
+      "  pnpm dev:workspace --email=david@acmecorp.com --name='Client Project' --profile='David Chen'"
     )
     return
   }
@@ -198,12 +159,6 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
-  // Validate role if provided
-  if (options.role && !['admin', 'user'].includes(options.role)) {
-    logger.error(`Invalid role: ${options.role}. Must be 'admin' or 'user'.`)
-    process.exit(1)
-  }
-
   // Single workspace creation (requires --name parameter)
   if (options.name) {
     // Validate workspace name
@@ -221,7 +176,6 @@ async function main(): Promise<void> {
       accountEmail: email,
       workspaceName: options.name.trim(),
       profileName: options.profile?.trim(),
-      role: options.role as 'admin' | 'user' | undefined,
     })
     return
   }
@@ -229,10 +183,10 @@ async function main(): Promise<void> {
   // Multiple workspaces for testing (only when no --name provided)
   logger.info('No --name provided, creating multiple test workspaces...')
   const testWorkspaces = [
-    { name: 'Personal Projects', profileName: 'James', role: 'admin' as const },
-    { name: 'Client Work', profileName: 'James D', role: 'admin' as const },
-    { name: 'Team Collaboration', profileName: 'JD', role: 'user' as const },
-    { name: 'Sandbox Testing', profileName: 'Dev', role: 'admin' as const },
+    { name: 'Personal Projects', profileName: 'Alice Admin' },
+    { name: 'Client Work', profileName: 'Bob Builder' },
+    { name: 'Team Collaboration', profileName: 'Carol Coordinator' },
+    { name: 'Sandbox Testing', profileName: 'Dev User' },
   ]
 
   await createMultipleWorkspaces(email, testWorkspaces)

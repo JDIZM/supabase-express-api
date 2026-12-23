@@ -1,19 +1,11 @@
-import { db } from '@/services/db/drizzle.ts'
-import {
-  profiles,
-  workspaces,
-  workspaceMemberships,
-  accounts,
-  type AccountInsertType,
-  type AccountSelectType,
-  accountInsertSchema,
-  type WorkspaceSelectType,
-  type ProfileSelectType,
-  type WorkspaceMembershipInsertType,
-} from '@/schema.ts'
-import type { User } from '@supabase/supabase-js'
+import { createDbAccount } from '@/handlers/accounts/accounts.methods.ts'
+import { createMembership } from '@/handlers/memberships/memberships.methods.ts'
+import { createDbProfile } from '@/handlers/profiles/profiles.methods.ts'
+import { createDbWorkspace } from '@/handlers/workspaces/workspaces.methods.ts'
 import { logger } from '@/helpers/index.ts'
-import type { InferInsertModel } from 'drizzle-orm'
+import type { AccountInsertType, WorkspaceSelectType } from '@/schema.ts'
+import { db } from '@/services/db/drizzle.ts'
+import type { User } from '@supabase/supabase-js'
 
 type SeedAccountType = AccountInsertType & {
   password?: string // Password is only needed for Supabase signup during seeding
@@ -109,18 +101,6 @@ const accountsArray: SeedAccountType[] = [
     password: 'password123',
   },
 ]
-
-async function createAccount(account: AccountInsertType): Promise<AccountSelectType> {
-  accountInsertSchema.parse(account)
-  const [result]: AccountSelectType[] = await db.insert(accounts).values(account).returning()
-  console.log('created account: ', result)
-
-  if (!result) {
-    throw new Error('Unable to create account')
-  }
-
-  return result
-}
 
 // Realistic workspace configurations for testing
 const workspaceConfigs = [
@@ -226,64 +206,6 @@ const membershipConfigs = [
   },
 ]
 
-async function createWorkspace(
-  name: string,
-  description: string,
-  accountId: string
-): Promise<WorkspaceSelectType> {
-  const [workspace] = await db
-    .insert(workspaces)
-    .values({ name, description, accountId })
-    .returning()
-
-  if (!workspace) {
-    throw new Error(`Unable to create workspace: ${name}`)
-  }
-
-  logger.info(`Created workspace: ${workspace.name} (${workspace.uuid})`)
-  return workspace
-}
-
-async function createProfile(
-  workspaceId: string,
-  accountId: string,
-  profileName: string
-): Promise<ProfileSelectType> {
-  const [profile] = await db
-    .insert(profiles)
-    .values({
-      name: profileName,
-      workspaceId,
-      accountId,
-    })
-    .returning()
-
-  if (!profile) {
-    throw new Error(`Unable to create profile: ${profileName}`)
-  }
-
-  logger.info(`Created profile: ${profile.name} in workspace ${workspaceId}`)
-  return profile
-}
-
-async function createMembership(
-  workspaceId: string,
-  accountId: string,
-  role: 'admin' | 'user'
-): Promise<WorkspaceMembershipInsertType> {
-  const [membership] = await db
-    .insert(workspaceMemberships)
-    .values({ role, workspaceId, accountId })
-    .returning()
-
-  if (!membership) {
-    throw new Error(`Unable to create membership for account: ${accountId}`)
-  }
-
-  logger.info(`Created ${role} membership for account ${accountId} in workspace ${workspaceId}`)
-  return membership
-}
-
 export async function seedAccounts(
   syncWithSupabase = false,
   signUpSupabase?: (email: string, password: string) => Promise<{ user: User } | Error>
@@ -292,7 +214,7 @@ export async function seedAccounts(
 
   // Step 1: Create all accounts
   logger.info('📝 Creating accounts...')
-  const createdAccounts = new Map<string, AccountSelectType>()
+  const createdAccounts = new Map<string, { uuid: string; status: string }>()
 
   for (const accountData of accountsArray) {
     let supabaseUserId: string | undefined
@@ -311,7 +233,7 @@ export async function seedAccounts(
     }
 
     // Prepare account object for local DB insertion, omitting the password
-    const acc: InferInsertModel<typeof accounts> = {
+    const acc: AccountInsertType = {
       fullName: accountData.fullName,
       email: accountData.email,
       phone: accountData.phone,
@@ -320,60 +242,75 @@ export async function seedAccounts(
       uuid: supabaseUserId, // If supabaseUserId is undefined, Drizzle uses defaultRandom()
     }
 
-    const account = await createAccount(acc)
-    createdAccounts.set(account.email, account)
+    const uuid = await createDbAccount(acc)
+    createdAccounts.set(acc.email, { uuid, status: acc.status || 'active' })
   }
 
-  // Step 2: Create workspaces
-  logger.info('🏢 Creating workspaces...')
+  // Workspaces, memberships and profiles go in together or not at all.
   const createdWorkspaces = new Map<string, WorkspaceSelectType>()
+  await db.transaction(async (tx) => {
+    // Step 2: Create workspaces
+    logger.info('🏢 Creating workspaces...')
+    for (const workspaceConfig of workspaceConfigs) {
+      const ownerAccount = createdAccounts.get(workspaceConfig.ownerEmail)
+      if (!ownerAccount) {
+        logger.warn(`Owner account not found for workspace: ${workspaceConfig.name}`)
+        continue
+      }
 
-  for (const workspaceConfig of workspaceConfigs) {
-    const ownerAccount = createdAccounts.get(workspaceConfig.ownerEmail)
-    if (!ownerAccount) {
-      logger.warn(`Owner account not found for workspace: ${workspaceConfig.name}`)
-      continue
+      const workspace = await createDbWorkspace(
+        {
+          name: workspaceConfig.name,
+          description: workspaceConfig.description,
+          accountId: ownerAccount.uuid,
+        },
+        tx
+      )
+      createdWorkspaces.set(workspace.name, workspace)
     }
 
-    const workspace = await createWorkspace(
-      workspaceConfig.name,
-      workspaceConfig.description,
-      ownerAccount.uuid
-    )
-    createdWorkspaces.set(workspace.name, workspace)
-  }
+    // Step 3: Create memberships and profiles
+    logger.info('👥 Creating workspace memberships and profiles...')
 
-  // Step 3: Create memberships and profiles
-  logger.info('👥 Creating workspace memberships and profiles...')
+    for (const membershipConfig of membershipConfigs) {
+      const workspace = createdWorkspaces.get(membershipConfig.workspaceName)
+      const memberAccount = createdAccounts.get(membershipConfig.memberEmail)
 
-  for (const membershipConfig of membershipConfigs) {
-    const workspace = createdWorkspaces.get(membershipConfig.workspaceName)
-    const memberAccount = createdAccounts.get(membershipConfig.memberEmail)
+      if (!workspace) {
+        logger.warn(`Workspace not found: ${membershipConfig.workspaceName}`)
+        continue
+      }
 
-    if (!workspace) {
-      logger.warn(`Workspace not found: ${membershipConfig.workspaceName}`)
-      continue
+      if (!memberAccount) {
+        logger.warn(`Member account not found: ${membershipConfig.memberEmail}`)
+        continue
+      }
+
+      // Skip suspended/inactive accounts from getting workspace access
+      if (memberAccount.status !== 'active') {
+        logger.info(
+          `Skipping membership for ${memberAccount.status} account: ${membershipConfig.memberEmail}`
+        )
+        continue
+      }
+
+      await createMembership(
+        workspace.uuid,
+        memberAccount.uuid,
+        membershipConfig.role as 'admin' | 'user',
+        tx
+      )
+
+      await createDbProfile(
+        {
+          name: membershipConfig.profileName,
+          workspaceId: workspace.uuid,
+          accountId: memberAccount.uuid,
+        },
+        tx
+      )
     }
-
-    if (!memberAccount) {
-      logger.warn(`Member account not found: ${membershipConfig.memberEmail}`)
-      continue
-    }
-
-    // Skip suspended/inactive accounts from getting workspace access
-    if (memberAccount.status !== 'active') {
-      logger.info(`Skipping membership for ${memberAccount.status} account: ${memberAccount.email}`)
-      continue
-    }
-
-    await createMembership(
-      workspace.uuid,
-      memberAccount.uuid,
-      membershipConfig.role as 'admin' | 'user'
-    )
-
-    await createProfile(workspace.uuid, memberAccount.uuid, membershipConfig.profileName)
-  }
+  })
 
   logger.info('✅ Comprehensive multi-tenant seed completed!')
   logger.info(`📊 Summary:`)

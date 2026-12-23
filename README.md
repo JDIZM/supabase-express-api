@@ -490,12 +490,14 @@ After seeding the database, you can create development workspaces for testing:
 # Create a single workspace
 pnpm dev:workspace --email=alice@acmecorp.com --name="Test Workspace"
 
-# Create a workspace with specific profile name and role
-pnpm dev:workspace --email=david@acmecorp.com --name="Client Project" --profile="David Chen" --role=user
+# Create a workspace with a specific profile name
+pnpm dev:workspace --email=david@acmecorp.com --name="Client Project" --profile="David Chen"
 
-# Create multiple test workspaces
-pnpm dev:workspaces --email=bob@techstartup.com
+# Create multiple test workspaces (leave out --name)
+pnpm dev:workspace --email=bob@techstartup.com
 ```
+
+The account owns the new workspace and is its admin.
 
 **Note**: The account email must exist in the database (created during seeding) before creating workspaces.
 
