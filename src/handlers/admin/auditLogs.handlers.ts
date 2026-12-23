@@ -1,5 +1,6 @@
 import { HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
+import { paginate } from '@/helpers/pagination.ts'
 import { asyncHandler } from '@/helpers/request.ts'
 import type { AuditLogQuerySchema, AuditLogStatsQuerySchema } from '@/request-schemas.ts'
 import { accounts, auditLogs } from '@/schema.ts'
@@ -13,9 +14,8 @@ import type { z } from 'zod'
  * List audit logs with filtering and pagination (SuperAdmin only)
  */
 export const getAuditLogs = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const { page, limit, action, entityType, actorId, entityId, workspaceId, startDate, endDate } =
-    req.query as unknown as z.infer<typeof AuditLogQuerySchema>
-  const offset = (page - 1) * limit
+  const query = req.query as unknown as z.infer<typeof AuditLogQuerySchema>
+  const { action, entityType, actorId, entityId, workspaceId, startDate, endDate } = query
 
   // Build conditions for filtering
   const conditions = []
@@ -40,18 +40,6 @@ export const getAuditLogs = asyncHandler(async (req: Request, res: Response): Pr
   if (endDate) {
     conditions.push(lte(auditLogs.createdAt, new Date(endDate)))
   }
-
-  // Get total count
-  const countQuery =
-    conditions.length > 0
-      ? db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(auditLogs)
-          .where(and(...conditions))
-      : db.select({ count: sql<number>`count(*)::int` }).from(auditLogs)
-
-  const [countResult] = await countQuery
-  const count = countResult?.count || 0
 
   // Build base query with joins for actor and target details
   const baseQuery = db
@@ -87,21 +75,21 @@ export const getAuditLogs = asyncHandler(async (req: Request, res: Response): Pr
     .leftJoin(sql`accounts AS target_account`, sql`${auditLogs.targetId} = target_account.uuid`)
     .leftJoin(sql`workspaces AS workspace`, sql`${auditLogs.workspaceId} = workspace.uuid`)
 
-  // Apply filters if any exist
-  const query = conditions.length > 0 ? baseQuery.where(and(...conditions)) : baseQuery
+  // and() of no conditions is undefined, which where() and $count() read as no filter.
+  const where = and(...conditions)
 
-  const auditLogsList = await query.orderBy(desc(auditLogs.createdAt)).limit(limit).offset(offset)
+  const { rows, pagination } = await paginate(
+    query,
+    (limit, offset) =>
+      baseQuery.where(where).orderBy(desc(auditLogs.createdAt)).limit(limit).offset(offset),
+    db.$count(auditLogs, where)
+  )
 
   const response = apiResponse.success(
     HttpStatusCode.OK,
     {
-      auditLogs: auditLogsList,
-      pagination: {
-        page,
-        limit,
-        total: count,
-        pages: Math.ceil(count / limit),
-      },
+      auditLogs: rows,
+      pagination,
       filters: {
         action,
         entityType,

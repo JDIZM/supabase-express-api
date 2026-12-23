@@ -2,6 +2,7 @@ import type { AuthTokenDataSchema } from '@/docs/openapi-schemas.ts'
 import { createDbAccount } from '@/handlers/accounts/accounts.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
+import { violatedUniqueConstraint } from '@/helpers/pgErrors.ts'
 import { logger } from '@/helpers/logger.ts'
 import { asyncHandler } from '@/helpers/request.ts'
 import type {
@@ -73,8 +74,7 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
   try {
     await createDbAccount({ email, fullName, phone, uuid: user.id })
   } catch (err) {
-    const cause = (err as { cause?: { code?: string; constraint?: string } }).cause
-    const isUniqueViolation = cause?.code === '23505'
+    const violated = violatedUniqueConstraint(err)
     // Delete only a user that this request created, so a retry starts clean. Supabase returns a
     // session only for a new user that needs no email confirmation: with confirmation on, a repeat
     // signup returns the existing user and no session. A conflict on accounts_pkey means the user's
@@ -82,7 +82,7 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
     // user is deleted, or a retry would answer 200 for a user who has no account.
     // shortcut: a stale accounts row with this email and no Supabase user still blocks signup,
     // fix when account deletion is built.
-    if (session && cause?.constraint !== 'accounts_pkey') {
+    if (session && violated !== 'accounts_pkey') {
       try {
         const { error } = await getSupabaseAdmin().auth.admin.deleteUser(user.id)
         if (error) throw error
@@ -95,7 +95,7 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
     }
     // A repeat signup of a user who has not confirmed yet: this user's own row exists. Any other
     // conflict (a row made by an admin or a seed for this email) leaves a user who cannot sign in.
-    if (isUniqueViolation && cause?.constraint === 'accounts_pkey') {
+    if (violated === 'accounts_pkey') {
       replySignupReceived()
       return
     }

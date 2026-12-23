@@ -12,7 +12,7 @@ import { db } from '@/services/db/drizzle.ts'
 import { and, eq } from 'drizzle-orm'
 import type { Request, Response } from 'express'
 import type { z } from 'zod'
-import { createMembership } from '../memberships/memberships.methods.ts'
+import { createMembership, isActiveAdmin } from '../memberships/memberships.methods.ts'
 import { createDbProfile } from '../profiles/profiles.methods.ts'
 import { assertActsAsOwner, createDbWorkspace, lockWorkspace } from './workspaces.methods.ts'
 
@@ -267,20 +267,7 @@ export const transferWorkspaceOwner = asyncHandler(
 
       await assertActsAsOwner(tx, workspaceId, locked.accountId, accountId)
 
-      const [target] = await tx
-        .select({ accountId: workspaceMemberships.accountId })
-        .from(workspaceMemberships)
-        .innerJoin(accounts, eq(accounts.uuid, workspaceMemberships.accountId))
-        .where(
-          and(
-            eq(workspaceMemberships.workspaceId, workspaceId),
-            eq(workspaceMemberships.accountId, newOwnerId),
-            eq(workspaceMemberships.role, 'admin'),
-            eq(accounts.status, 'active')
-          )
-        )
-
-      if (!target) {
+      if (!(await isActiveAdmin(tx, workspaceId, newOwnerId))) {
         throw HttpErrors.BadRequest('The new owner must be an active admin of this workspace')
       }
 

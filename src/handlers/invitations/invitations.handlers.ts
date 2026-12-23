@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { createMembership } from '@/handlers/memberships/memberships.methods.ts'
+import { createMembership, isActiveAdmin } from '@/handlers/memberships/memberships.methods.ts'
 import { createDbProfile } from '@/handlers/profiles/profiles.methods.ts'
 import { lockWorkspace } from '@/handlers/workspaces/workspaces.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
@@ -245,20 +245,7 @@ export const acceptInvitation = asyncHandler(async (req: Request, res: Response)
 
     // An invitation works only while its inviter is an active admin here. Removal and demotion
     // also cancel the inviter's invitations; this check is the backstop, and covers suspension.
-    const [inviter] = await tx
-      .select({ uuid: workspaceMemberships.uuid })
-      .from(workspaceMemberships)
-      .innerJoin(accounts, eq(workspaceMemberships.accountId, accounts.uuid))
-      .where(
-        and(
-          eq(workspaceMemberships.accountId, invitation.createdBy),
-          eq(workspaceMemberships.workspaceId, invitation.workspaceId),
-          eq(workspaceMemberships.role, 'admin'),
-          eq(accounts.status, 'active')
-        )
-      )
-
-    if (!inviter) {
+    if (!(await isActiveAdmin(tx, invitation.workspaceId, invitation.createdBy))) {
       throw HttpErrors.BadRequest('This invitation has expired or is no longer pending')
     }
 
