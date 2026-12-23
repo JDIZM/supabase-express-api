@@ -139,6 +139,42 @@ describe('super-admin routes', () => {
 })
 
 describe('account change audit rows', () => {
+  /** Wait until this many requests are queued on a row lock, or fail saying they never got there. */
+  async function waitForLockWaiters(count: number) {
+    for (const deadline = Date.now() + 30_000; Date.now() < deadline;) {
+      const { rows } = await ctx.db.$client.query(
+        "select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"
+      )
+      if (rows[0].n >= count) return
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    throw new Error(`${count} requests never reached the row lock (refused early?)`)
+  }
+
+  /**
+   * Hold the target's row lock while `queue` starts the requests and waits for them to queue on it,
+   * then let them run. `queue` hands the replies back wrapped: returned bare, the transaction would
+   * wait for them and never let go of the lock.
+   */
+  async function withRowLockHeld(
+    target: string,
+    queue: () => Promise<{ replies: Promise<request.Response[]> }>
+  ) {
+    const { replies } = await ctx.db.transaction(async (tx) => {
+      await tx.select().from(accounts).where(eq(accounts.uuid, target)).for('update')
+      return queue()
+    })
+    return replies
+  }
+
+  const auditDetails = async (target: string) =>
+    (
+      await ctx.db
+        .select({ details: auditLogs.details })
+        .from(auditLogs)
+        .where(eq(auditLogs.entityId, target))
+    ).map((row) => row.details as Record<string, string>)
+
   // Each audit row must name the value its own change replaced. A value read before the change
   // took its lock can be stale: two changes at once would both record the same "old" value.
   it('given two status changes held at the same row lock, when both run, then each audit row names the status the other left', async () => {
@@ -150,32 +186,47 @@ describe('account change audit rows', () => {
         .set('Authorization', bearer(superAdmin))
         .send({ status })
 
-    // Hold the target's row lock until both requests are waiting for it. The requests go back
-    // wrapped: returned bare, the transaction would wait for them and never let go of the lock.
-    const { both } = await ctx.db.transaction(async (tx) => {
-      await tx.select().from(accounts).where(eq(accounts.uuid, target)).for('update')
-      const both = Promise.all([setStatus('suspended'), setStatus('inactive')])
-      for (let waiting = 0; waiting < 2;) {
-        await new Promise((resolve) => setTimeout(resolve, 50))
-        const { rows } = await ctx.db.$client.query(
-          "select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"
-        )
-        waiting = rows[0].n
-      }
-      return { both }
+    const replies = await withRowLockHeld(target, async () => {
+      const replies = Promise.all([setStatus('suspended'), setStatus('inactive')])
+      await waitForLockWaiters(2)
+      return { replies }
     })
-    const replies = await both
 
-    const rows = await ctx.db
-      .select({ details: auditLogs.details })
-      .from(auditLogs)
-      .where(eq(auditLogs.entityId, target))
-    const changes = rows.map((row) => row.details as { oldStatus: string; newStatus: string })
-
+    const changes = await auditDetails(target)
     expect(replies.map((res) => res.status)).toEqual([200, 200])
     expect(changes).toHaveLength(2)
     const first = changes.find((change) => change.oldStatus === 'active')
     const second = changes.find((change) => change !== first)
     expect(second?.oldStatus).toBe(first?.newStatus)
+  })
+
+  // Promoting takes a different path from demoting (no "last super admin" check), so it is tested
+  // on its own. The demote is queued first, so the promote must record the role the demote left.
+  it('given a demote then a promote held at the same row lock, when both run, then each audit row names the role the change replaced', async () => {
+    const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+    const target = await createAccount(ctx.db, { isSuperAdmin: true })
+    const setRole = (isSuperAdmin: boolean) =>
+      request(ctx.app)
+        .put(`/admin/accounts/${target}/role`)
+        .set('Authorization', bearer(superAdmin))
+        .send({ isSuperAdmin })
+
+    const replies = await withRowLockHeld(target, async () => {
+      const demoted = setRole(false).then((res) => res)
+      await waitForLockWaiters(1)
+      const promoted = setRole(true).then((res) => res)
+      await waitForLockWaiters(2)
+      return { replies: Promise.all([demoted, promoted]) }
+    })
+
+    const changes = await auditDetails(target)
+    expect(replies.map((res) => res.status)).toEqual([200, 200])
+    expect(changes).toEqual(
+      expect.arrayContaining([
+        { oldRole: 'SuperAdmin', newRole: 'User' },
+        { oldRole: 'User', newRole: 'SuperAdmin' },
+      ])
+    )
+    expect(changes).toHaveLength(2)
   })
 })

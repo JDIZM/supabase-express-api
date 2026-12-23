@@ -673,11 +673,15 @@ or has no entry. Only `GET /health`, `GET /docs` and `GET /openapi.json` may ski
 Put `validateRequest(...)` after `isAuthorized`, so a caller who may not use a route learns nothing
 about its input from a 400. Startup fails for a route that puts it first.
 
+A route that needs sign-in takes `isAuthenticated, checkAccountStatus, isAuthorized`, in that order.
+`checkAccountStatus` refuses a suspended or inactive account. Startup fails for a signed-in route
+without it.
+
 A public route still goes through `isAuthorized`. Give it an entry that needs no sign-in, as
 `/login` and `/signup` have: `{ permissions: {}, authenticated: false }`.
 
-Startup also fails for an `express.Router()` or a sub-app mounted with `app.use`, because the check
-cannot see the routes inside it. The check does not cover a handler mounted with `app.use` that
+Startup also fails for an `express.Router()` or a sub-app mounted with `app.use`, and for
+`app.route(path).all(...)`, because the check cannot see which methods they serve. The check does not cover a handler mounted with `app.use` that
 answers requests itself, or a route added after startup.
 
 ### Workspace Authorization Pattern

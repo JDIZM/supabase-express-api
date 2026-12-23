@@ -136,6 +136,16 @@ describe('assertAllRoutesHavePermissions', () => {
     expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(/POST \/workspaces/)
   })
 
+  // .all() runs for every method, so a route served through it would skip every per-method check.
+  it('given app.route with an .all() handler, when startup checks the routes, then it throws naming the path', () => {
+    const app = express()
+    app.route('/workspaces').all((_req, res) => res.end())
+
+    expect(() => assertAllRoutesHavePermissions(app, permissions)).toThrow(
+      /\/workspaces \(an \.all\(\) handler cannot be checked\)/
+    )
+  })
+
   it('given an app with no routes, when startup checks the routes, then it throws', () => {
     expect(() => assertAllRoutesHavePermissions(express(), permissions)).toThrow(/no routes found/)
   })

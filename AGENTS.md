@@ -126,8 +126,8 @@ Request IDs come from `x-request-id` (or generated via `randomUUID()`) in `pinoH
    A public route also goes through `isAuthorized`, with `{ permissions: {}, authenticated: false }`.
    Startup fails for a route without `isAuthorized` (only `GET /health`, `GET /docs` and
    `GET /openapi.json` may skip it), for a route with `validateRequest` before `isAuthorized`, for a
-   signed-in route without `checkAccountStatus` before `isAuthorized`, and for an
-   `express.Router()` or sub-app mounted with `app.use`.
+   signed-in route without `checkAccountStatus` before `isAuthorized`, for `app.route(path).all(...)`,
+   and for an `express.Router()` or sub-app mounted with `app.use`.
 
 ### Secrets & environment
 

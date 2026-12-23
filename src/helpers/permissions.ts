@@ -310,6 +310,13 @@ export function findRoutesMissingPermissions(
     }
     if (!route) continue
 
+    // app.route(path).all(...) registers a layer with no method: it runs for every method, so no
+    // per-method check can cover it. Refuse it.
+    if (route.stack.some((routeLayer) => !routeLayer.method)) {
+      offenders.push(`${route.path} (an .all() handler cannot be checked)`)
+      continue
+    }
+
     const methods = new Set(
       route.stack.map((routeLayer) => routeLayer.method?.toUpperCase()).filter(Boolean)
     )
