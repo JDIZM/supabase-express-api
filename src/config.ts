@@ -139,6 +139,12 @@ const configSchema = z.object({
     .transform(Number)
     .refine((hops) => hops <= 10, 'TRUST_PROXY must be at most 10 proxies')
     .default(0),
+  // Sentry starts only when FEATURE_FLAG_SENTRY_<NODE_ENV> is exactly "true".
+  sentryEnabled: z
+    .string()
+    .optional()
+    .transform((value) => value === 'true'),
+  sentryDsn: z.string().optional(),
   // Share of requests that Sentry traces (and so profiles). 1 costs money at any real load.
   sentrySampleRate: z.coerce
     .number()
@@ -185,6 +191,8 @@ export const parseConfig = () => {
     logSql: process.env.LOG_SQL || undefined,
     logLevel: process.env.LOG_LEVEL || undefined,
     trustProxy: process.env.TRUST_PROXY || undefined,
+    sentryEnabled: process.env[`FEATURE_FLAG_SENTRY_${STAGE.toUpperCase()}`],
+    sentryDsn: process.env.SENTRY_DSN,
     sentrySampleRate: process.env.SENTRY_SAMPLE_RATE || undefined,
     corsOrigins: process.env.CORS_ORIGINS || undefined,
     rateLimitMax: process.env.RATE_LIMIT_MAX || undefined,
