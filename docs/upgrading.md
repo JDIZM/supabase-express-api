@@ -12,6 +12,12 @@ API:
 - Signup now answers "Signup received" for a registered email, for an email that a leftover account row holds, and when Supabase will not send another email yet. Before, the last two answered an error, which could show which emails are registered.
 - A NUL character in a name or a phone number answers 400.
 
+Your own routes:
+
+- `verifyToken` now throws when Supabase is unavailable. It used to return `null`.
+- `isAuthenticated` no longer sets `req.workspaceId`. `isAuthorized` sets it.
+- A refused login logs at `warn`. It was `error`.
+
 Nothing else needs a change.
 
 ## v4.0.0

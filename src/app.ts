@@ -39,7 +39,8 @@ app.use(
     genReqId: (req) => req.headers['x-request-id'] || randomUUID(),
     customProps: (req: Request, _res) => ({
       accountId: req.accountId,
-      // Set by isAuthorized: the workspace the request was checked against.
+      // Set by isAuthorized: the workspace the request was checked against. On a route with no
+      // workspace in the path, it is the x-workspace-id header, unchecked.
       workspaceId: req.workspaceId || undefined,
     }),
   })

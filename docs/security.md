@@ -13,7 +13,7 @@ Before the access token expires, send the refresh token to `POST /refresh` as `{
 - A 401 means that Supabase did not accept the refresh token. Sign in again.
 - A 503 means that the API could not reach Supabase, or Supabase refused it for too many requests. Try again later with the same token. Do not sign the person out.
 
-Login, signup and every signed-in route answer 503 for the same reasons. Supabase limits sign-ins and refreshes for each client address, and all of them come from this server's address, so a busy app needs [IP address forwarding](https://supabase.com/docs/guides/auth/rate-limits/ip-forwarding).
+Login, signup and every signed-in route answer 503 for the same reasons. Supabase limits sign-ins and refreshes for each client address, and all of them come from this server's address, so a busy app needs [IP address forwarding](https://supabase.com/docs/guides/auth/rate-limits/ip-forwarding). This API does not do this yet: it needs a code change and a secret key.
 
 Signup has one exception. When Supabase will not send another email yet, it answers "Signup received", so that the reply does not show if an email is registered. A new person then gets no email and must sign up again later. The log has a warning.
 
@@ -33,7 +33,7 @@ Login and refresh do not look at the account status. Every signed-in route does,
 - Email confirmation must be on in Supabase. Without it, anyone can sign up with a password they choose and then log in with it. The login works only if the email was new.
 - If your app uses the publishable key in a browser, anyone can call Supabase's signup directly, without this API. Supabase's reply is different for a new and a registered email. Keep the key on your server if this matters.
 - Login timing is not hidden. A wrong password can take longer for a registered email than for an unknown one. Signup timing is not hidden either.
-- While Supabase cannot send email, or the database is down, a new email gets an error and a registered one does not.
+- While Supabase cannot send email, or its built-in email service refuses the address, or the database is down, a new email gets an error and a registered one does not.
 
 ## Roles
 
