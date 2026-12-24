@@ -19,7 +19,5 @@
     "**/node_modules": true,
     "**/dist": true,
     "**/coverage": true
-  },
-  "debug.console.fontSize": 12,
-  "debug.console.lineHeight": 18
+  }
 }
