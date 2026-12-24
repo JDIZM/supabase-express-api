@@ -118,7 +118,10 @@ Request IDs come from `x-request-id` (or generated via `randomUUID()`) in `pinoH
 ### Adding a validated route
 
 1. Define the body, params and query schemas in `src/request-schemas.ts`. The routes, handlers and
-   OpenAPI spec import them from there.
+   OpenAPI spec import them from there. Reply schemas go in `src/docs/openapi-schemas.ts`.
+   `.openapi("Name")` on a schema is all it takes to list it in the spec's `components`; do not call
+   `registry.register`. `src/docs/openapi.test.ts` fails when the spec and the routes differ. It
+   checks only the replies listed in its `cases`, so add a case when you add or change a reply.
 2. Use `validateRequest({ body, params, query })` instead of inline `safeParse` in the handler.
 3. Throw `HttpErrors.<Kind>(...)` for expected failures — `errorHandler` formats the response.
 4. Use `apiResponse.success(...)` for the success envelope. `errorHandler` builds the error one.
