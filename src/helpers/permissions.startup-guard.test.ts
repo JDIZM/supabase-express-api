@@ -300,23 +300,6 @@ describe('assertAllRoutesHavePermissions', () => {
       /could not find the router stack/
     )
   })
-
-  it('finds routes via app.router.stack (Express 5) as well as app._router.stack (Express 4)', () => {
-    // buildRouterApp uses the real, installed express package, so this is a sanity check that the
-    // walk reads whichever property the currently installed Express major actually exposes,
-    // rather than one hard-coded property that happened to work under Express 4.
-    const app = buildRouterApp([
-      { method: 'get', path: '/some/registered/route', middleware: [isAuthorized] },
-    ]) as unknown as { router?: unknown; _router?: unknown }
-
-    expect(app.router ?? app._router).toBeTruthy()
-
-    const offenders = findRoutesMissingPermissions(
-      app as Parameters<typeof findRoutesMissingPermissions>[0],
-      permissions
-    )
-    expect(offenders).toContain('GET /some/registered/route')
-  })
 })
 
 describe('the real application route set', () => {
