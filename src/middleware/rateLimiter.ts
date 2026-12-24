@@ -44,24 +44,24 @@ export const standardRateLimit = createRateLimiter({
   message: 'Too many requests from this IP, please try again later.',
 })
 
-// Stricter rate limit for admin operations
-export const adminRateLimit = createRateLimiter({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 20, // 20 requests per 15 minutes for admin operations
-  message: 'Too many admin requests from this IP, please try again later.',
-  skipSuccessfulRequests: true,
-})
-
-// Very strict rate limits for authentication, one counter per route. Login and refresh count only
-// failed requests: people behind one office address sign in and refresh all day.
-const authWindow = { windowMs: 15 * 60 * 1000, max: 5 } // 5 requests per 15 minutes
-
 // A 5xx is not the caller's failure: an outage must not lock people out once it is over.
 const failuresOnly = {
   skipSuccessfulRequests: true,
   requestWasSuccessful: (_req: unknown, res: { statusCode: number }) =>
     res.statusCode < 400 || res.statusCode >= 500,
 }
+
+// Stricter rate limit for admin operations
+export const adminRateLimit = createRateLimiter({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 20, // 20 requests per 15 minutes for admin operations
+  message: 'Too many admin requests from this IP, please try again later.',
+  ...failuresOnly,
+})
+
+// Very strict rate limits for authentication, one counter per route. Login and refresh count only
+// failed requests: people behind one office address sign in and refresh all day.
+const authWindow = { windowMs: 15 * 60 * 1000, max: 5 } // 5 requests per 15 minutes
 
 export const loginRateLimit = createRateLimiter({
   ...authWindow,

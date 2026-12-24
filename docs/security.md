@@ -91,7 +91,7 @@ Each limit counts requests from one client address. All of them are in [`src/mid
 | `POST /login` and `POST /refresh` together | 60 | Every request |
 | `/admin/*` | 20 | Failed requests |
 
-For login and refresh, a 5xx reply such as 503 is not a failed request, so an outage does not use up the limit.
+For login, refresh and `/admin/*`, a 5xx reply such as 503 is not a failed request, so an outage does not use up the limit. Signup counts every request, so 5 signup tries during an outage also use up its limit. This is accepted.
 
 You can change only the first one, with `RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW_MINUTES`.
 
