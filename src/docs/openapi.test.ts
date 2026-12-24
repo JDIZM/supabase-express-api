@@ -230,9 +230,12 @@ describe('a reply matches the schema the spec registers for it', () => {
       'POST /signup',
       500,
       () => {
-        // The email already has an accounts row, so the insert fails.
-        supabaseCreatesUser()
-        return signUp(inviteeEmail)
+        // A user id that is not a uuid, so the insert fails.
+        supabaseStub.signUp.mockResolvedValueOnce({
+          data: { user: { id: 'not-a-uuid', identities: [{}] }, session: null },
+          error: null,
+        })
+        return signUp('broken@example.com')
       },
     ],
     ['GET /me', 200, () => get('/me', () => owner)],

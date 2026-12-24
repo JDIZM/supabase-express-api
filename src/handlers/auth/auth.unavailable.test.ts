@@ -35,7 +35,8 @@ beforeEach(() => {
   captureException.mockClear()
 })
 
-// The whole body: the same for every email, so it cannot say whether an account exists.
+// The whole body: fixed text, with nothing about the email. Signup answers 200, not this, for the
+// email limit, which only an unregistered email can meet (auth.enumeration.test.ts).
 const UNAVAILABLE = {
   code: 503,
   error: 'SERVICE_UNAVAILABLE',

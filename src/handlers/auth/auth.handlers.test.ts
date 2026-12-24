@@ -148,7 +148,7 @@ it('given email confirmation is on and the user has not confirmed yet, when the 
 })
 
 // The new user could confirm and sign in, but every request would then fail: Account not found.
-it('given email confirmation is on and an admin already made an accounts row for the email, when a new user signs up, then the reply is 500 and Sentry is told', async () => {
+it("given email confirmation is on and an admin already made an accounts row for the email, when a new user signs up, then the reply is 'Signup received' so it does not reveal the email is known, and Sentry is told", async () => {
   const { app, createDbAccount } = await buildSignupApp()
   const { supabase } = await import('@/services/supabase.ts')
   vi.mocked(supabase.auth.signUp).mockResolvedValueOnce({
@@ -164,7 +164,7 @@ it('given email confirmation is on and an admin already made an accounts row for
 
   const res = await request(app).post('/signup').send(signupBody)
 
-  expect(res.status).toBe(500)
+  expect([res.status, res.body.data]).toEqual([200, 'Signup received'])
   expect(captureException).toHaveBeenCalledTimes(1)
 })
 
@@ -189,15 +189,20 @@ it('given a body with no email, when a user signs up, then the fixed 400 without
 })
 
 // With a session, Supabase created a new user, so a unique violation is a stale accounts row.
-it('given email confirmation is off and a stale accounts row holds the email, when signup fails on the unique constraint, then the reply is 500', async () => {
+it('given email confirmation is off and a stale accounts row holds the email, when that email signs up, then the reply is the same as for a new email, so it cannot be used to find accounts', async () => {
   const { app, createDbAccount } = await buildSignupApp()
+  const asNew = await request(app)
+    .post('/signup')
+    .send({ ...signupBody, email: 'new@example.com' })
   createDbAccount.mockRejectedValueOnce(
-    Object.assign(new Error('Failed query'), { cause: { code: '23505' } })
+    Object.assign(new Error('Failed query'), {
+      cause: { code: '23505', constraint: 'accounts_email_lower_unique' },
+    })
   )
 
   const res = await request(app).post('/signup').send(signupBody)
 
-  expect(res.status).toBe(500)
+  expect([res.status, res.body]).toEqual([asNew.status, asNew.body])
 })
 
 // Kept, the new user would block the email: a retry would get 200 and no account.
@@ -214,7 +219,7 @@ it('given email confirmation is off and another accounts row holds the email, wh
   expect([...users.values()]).toEqual([])
 })
 
-it('given email confirmation is off and another accounts row holds the email, when the same email signs up again, then the reply is still 500', async () => {
+it('given email confirmation is off and another accounts row holds the email, when the same email signs up again, then the reply is still "Signup received", so a retry reveals nothing', async () => {
   const { app, createDbAccount } = await buildSignupApp()
   const emailTaken = Object.assign(new Error('Failed query'), {
     cause: { code: '23505', constraint: 'accounts_email_lower_unique' },
@@ -224,7 +229,7 @@ it('given email confirmation is off and another accounts row holds the email, wh
 
   const retry = await request(app).post('/signup').send(signupBody)
 
-  expect(retry.status).toBe(500)
+  expect([retry.status, retry.body.data]).toEqual([200, 'Signup received'])
 })
 
 it("given a session and a conflict on the new user's own accounts row, when signup replies, then the Supabase user is kept", async () => {

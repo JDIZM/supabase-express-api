@@ -157,12 +157,14 @@ registry.registerPath({
   summary: 'User registration',
   description:
     'Start a signup. The reply is the same for a new and a registered email, so it does not say ' +
-    'whether an account was created.',
+    'whether an account was created. This needs email confirmation on in Supabase, and it does ' +
+    'not hold for response time or while email or the database is broken. See docs/security.md.',
   tags: ['Authentication'],
   request: { body: { content: json(SignupRequestSchema) } },
   responses: {
     200: success(
-      'Signup received. A registered email gets the same reply as a new one.',
+      'Signup received. A registered email gets the same reply. A new person gets no email when ' +
+        'Supabase will not send another one yet.',
       z.string().describe('Always "Signup received"')
     ),
     ...badRequest,
