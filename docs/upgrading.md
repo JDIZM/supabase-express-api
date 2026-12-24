@@ -2,6 +2,17 @@
 
 This page lists the breaking changes in each major version, and changes in a minor version that a client may notice. The [GitHub releases](https://github.com/JDIZM/supabase-express-api/releases) have the full notes.
 
+## v4.1.1
+
+Nothing changes for API clients.
+
+If you use this repository as a template:
+
+- `POSTGRES_HOST` in `.env.example` is now `localhost`.
+- `docker-compose.yml` runs only Postgres. The `app` service is gone.
+- The Docker image has only the production packages.
+- The `typecheck` script is gone. Use `pnpm tsc:check`.
+
 ## v4.1.0
 
 See also the [v4.1.0 release notes](https://github.com/JDIZM/supabase-express-api/releases/tag/v4.1.0).
