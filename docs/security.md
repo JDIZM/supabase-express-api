@@ -11,7 +11,9 @@ curl http://localhost:4000/me -H "Authorization: Bearer <access-token>"
 Before the access token expires, send the refresh token to `POST /refresh` as `{ "refreshToken": "..." }`. The reply has the same shape as login. Supabase changes the refresh token each time, so keep the new one.
 
 - A 401 means that Supabase did not accept the refresh token. Sign in again.
-- A 503 means that the API could not reach Supabase. Try again later.
+- A 503 means that the API could not reach Supabase, or Supabase refused it for too many requests. Try again later with the same token. Do not sign the person out.
+
+Login, signup and every signed-in route answer 503 for the same reasons. Supabase limits sign-ins and refreshes for each client address, and all of them come from this server's address, so a busy app needs [IP address forwarding](https://supabase.com/docs/guides/auth/rate-limits/ip-forwarding).
 
 Login and refresh do not look at the account status. Every signed-in route does, so a suspended account can get a token but cannot use it.
 

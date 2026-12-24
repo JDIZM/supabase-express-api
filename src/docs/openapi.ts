@@ -89,12 +89,20 @@ sharedError('TooManyRequests', 'The rate limit for this route was exceeded. Try 
 const ref = (name: string) => ({ $ref: `#/components/responses/${name}` })
 const badRequest = { 400: ref('BadRequest') }
 const tooManyRequests = { 429: ref('TooManyRequests') }
-const signedIn = { 401: ref('Unauthorized'), 403: ref('Forbidden'), ...tooManyRequests }
+// Inline, not a shared response: the drift test reads the schema of each 503 reply it makes.
+const unavailable = failure(
+  'Supabase could not be reached, or is limiting requests from this server. Try again later'
+)
+const signedIn = {
+  401: ref('Unauthorized'),
+  403: ref('Forbidden'),
+  ...tooManyRequests,
+  503: unavailable,
+}
 
 const secured = [{ bearerAuth: [] }]
 const workspaceRequest = { params: UuidParamOnlySchema, headers: WorkspaceHeaderSchema }
 const memberRequest = { params: UuidParamsWithMemberSchema, headers: WorkspaceHeaderSchema }
-const unavailable = failure('Supabase could not be reached. Try again later')
 
 // Health
 registry.registerPath({
@@ -161,6 +169,7 @@ registry.registerPath({
     401: failure('Unable to sign up'),
     ...tooManyRequests,
     500: failure('The account could not be created'),
+    503: unavailable,
   },
 })
 
@@ -408,6 +417,7 @@ registry.registerPath({
     ...tooManyRequests,
     404: failure('No invitation with this token'),
     409: failure('Already a member of the workspace'),
+    503: unavailable,
   },
 })
 
@@ -445,7 +455,6 @@ registry.registerPath({
     ...signedIn,
     ...superAdminOnly,
     409: failure('An account with this email already exists'),
-    503: unavailable,
   },
 })
 

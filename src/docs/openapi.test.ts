@@ -125,7 +125,7 @@ describe('the OpenAPI document lists the routes the app serves', () => {
       // rate limit.
       const need = needs.get(route)
       const needed = route === 'GET /health' ? [] : ['429']
-      if (need?.signIn) needed.push('401', '403')
+      if (need?.signIn) needed.push('401', '403', '503')
       if (need?.badRequest) needed.push('400')
 
       return [

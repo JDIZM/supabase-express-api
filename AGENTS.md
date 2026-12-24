@@ -89,8 +89,9 @@ none on purpose. Account emails are stored in lower case and are unique regardle
    takes. Zod validates and replaces `req.body`, `req.params` and `req.query` with the parsed value.
    A failure is a 400 with a fixed message
 6. Handler in `src/handlers/<resource>/…`
-7. `errorHandler` turns a thrown `HttpError` into the error envelope. An error it does not know
-   becomes a generic 500
+7. `errorHandler` turns a thrown `HttpError` into the error envelope. A Supabase error that means
+   "unreachable" or "too many requests" (`isSupabaseUnavailable`) becomes a 503: throw it, do not
+   turn it into a 401. An error it does not know becomes a generic 500
 
 ### Handlers and methods (`src/handlers/<resource>/`)
 

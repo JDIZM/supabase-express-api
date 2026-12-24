@@ -35,7 +35,10 @@ app.use(
     logger: logger,
     // Logs every request. A 500 is logged here once, at error, with errorHandler's error.
     autoLogging: true,
-    customLogLevel: (_req, res, err) => (err || res.statusCode >= 500 ? 'error' : 'info'),
+    customLogLevel: (_req, res, err) => {
+      if (res.statusCode === 503) return 'warn'
+      return err || res.statusCode >= 500 ? 'error' : 'info'
+    },
     genReqId: (req) => req.headers['x-request-id'] || randomUUID(),
     customProps: (req: Request, _res) => ({
       accountId: req.accountId,
