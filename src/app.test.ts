@@ -136,7 +136,7 @@ describe('error replies', () => {
         request(ctx.app)
           .post('/workspaces')
           .set('Authorization', bearer(superAdmin))
-          .send({ name: 'a\u0000b' }),
+          .send({ name: 'a', description: 'a\u0000b' }),
     },
     {
       part: 'a query',
