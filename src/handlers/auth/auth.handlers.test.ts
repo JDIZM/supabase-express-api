@@ -168,6 +168,18 @@ it("given email confirmation is on and an admin already made an accounts row for
   expect(captureException).toHaveBeenCalledTimes(1)
 })
 
+// Only Supabase being unavailable goes unreported: a 503 thrown by other code is a fault.
+it('given other code throws a 503, when the request ends, then 503 and Sentry is told', async () => {
+  const { app, createDbAccount } = await buildSignupApp()
+  const { HttpErrors } = await import('@/helpers/Http.ts')
+  createDbAccount.mockRejectedValueOnce(HttpErrors.ServiceUnavailable())
+  captureException.mockClear()
+
+  const res = await request(app).post('/signup').send(signupBody)
+
+  expect([res.status, captureException.mock.calls.length]).toEqual([503, 1])
+})
+
 it('given a phone number longer than the accounts column, when a user signs up, then the fixed 400 and no Supabase user is created', async () => {
   const { app, users } = await buildSignupApp()
 
