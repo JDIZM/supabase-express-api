@@ -128,6 +128,35 @@ describe('error replies', () => {
     expect(captureException).toHaveBeenCalledTimes(1)
   })
 
+  // Postgres refuses a NUL byte in text (code 22021). The caller sent it, so it is their mistake.
+  it.each([
+    {
+      part: 'a body',
+      send: (superAdmin: string) =>
+        request(ctx.app)
+          .post('/workspaces')
+          .set('Authorization', bearer(superAdmin))
+          .send({ name: 'a\u0000b' }),
+    },
+    {
+      part: 'a query',
+      send: (superAdmin: string) =>
+        request(ctx.app)
+          .get('/admin/audit-logs?action=%00')
+          .set('Authorization', bearer(superAdmin)),
+    },
+  ])(
+    'given a NUL character in $part, when it reaches the database, then 400 with a fixed message and no Sentry report',
+    async ({ send }) => {
+      const superAdmin = await createAccount(ctx.db, { isSuperAdmin: true })
+
+      const res = await send(superAdmin)
+
+      expect([res.status, res.body.message]).toEqual([400, 'Invalid request'])
+      expect(captureException).not.toHaveBeenCalled()
+    }
+  )
+
   // A database fault is not a denial: it must be reported, not hidden behind a 403.
   it('given the membership query fails, when a member reads the workspace, then 500 with no query text', async () => {
     const admin = await createAccount(ctx.db)

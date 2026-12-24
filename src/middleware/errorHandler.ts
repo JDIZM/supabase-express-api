@@ -2,6 +2,7 @@ import * as Sentry from '@sentry/node'
 import type { NextFunction, Request, Response } from 'express'
 import { ErrorCode, HttpError, HttpErrors, type HttpStatusCode } from '@/helpers/Http.ts'
 import { logger } from '@/helpers/logger.ts'
+import { isInvalidText } from '@/helpers/pgErrors.ts'
 import { isSupabaseUnavailable } from '@/helpers/supabaseErrors.ts'
 
 // Global error handling middleware.
@@ -22,6 +23,8 @@ export const errorHandler = (
     httpError = err
   } else if (isSupabaseUnavailable(err)) {
     httpError = HttpErrors.ServiceUnavailable()
+  } else if (isInvalidText(err)) {
+    httpError = HttpErrors.ValidationFailed('Invalid request')
   } else if (isClientMistake && status !== undefined && status >= 400 && status < 500) {
     httpError = new HttpError(status as HttpStatusCode, 'Invalid request', ErrorCode.INVALID_INPUT)
   } else {
