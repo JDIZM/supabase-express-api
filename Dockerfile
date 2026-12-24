@@ -8,11 +8,12 @@ WORKDIR /app
 # install deps first so we can cache them
 # pnpm-workspace.yaml holds the install-script allowlist and the release-age rule
 COPY package*.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
 
 FROM base AS builder
 
 WORKDIR /app
+
+RUN pnpm install --frozen-lockfile
 
 COPY . .
 
@@ -24,12 +25,13 @@ FROM base AS runner
 
 WORKDIR /app
 
+# production packages only: the build tools stay in the builder stage
+RUN pnpm install --prod --frozen-lockfile
+
 RUN addgroup --system --gid 1001 express
 RUN adduser --system --uid 1001 express
 
-COPY --from=builder --chown=express:express /app/node_modules /app/node_modules
 COPY --from=builder --chown=express:express /app/dist /app/dist
-COPY --from=builder --chown=express:express /app/package.json /app/package.json
 
 USER express
 
