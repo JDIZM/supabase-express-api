@@ -52,7 +52,8 @@ vi.mock('@/services/supabase.ts', async () => {
         getClaims: async (token: string) =>
           failures[token] ?? {
             data: { claims: { sub: token.split(':')[0], email: token.split(':')[1] } },
-            error: token === REJECTED_TOKEN ? new Error('invalid JWT') : null,
+            error:
+              token === REJECTED_TOKEN ? new AuthApiError('invalid JWT', 403, 'bad_jwt') : null,
           },
       },
     },
@@ -66,7 +67,7 @@ vi.mock('@/services/supabase.ts', async () => {
             ? session(email.split('@')[0]!)
             : {
                 data: { user: null, session: null },
-                error: new Error('Invalid login credentials'),
+                error: new AuthApiError('Invalid login credentials', 400, 'invalid_credentials'),
               }),
         // A token "refresh:<account id>" refreshes; any other carries Supabase's error text.
         refreshSession: async ({ refresh_token }: { refresh_token: string }) =>
@@ -75,7 +76,11 @@ vi.mock('@/services/supabase.ts', async () => {
             ? session(refresh_token.slice('refresh:'.length))
             : {
                 data: { user: null, session: null },
-                error: new Error('Invalid Refresh Token: Refresh Token Not Found'),
+                error: new AuthApiError(
+                  'Invalid Refresh Token: Refresh Token Not Found',
+                  400,
+                  'refresh_token_not_found'
+                ),
               }),
         // A test sets the reply with supabaseStub.signUp.mockResolvedValueOnce(...).
         signUp: (args: unknown) => supabaseStub.signUp(args),
