@@ -42,6 +42,32 @@ describe('CORS_ORIGINS', () => {
   )
 })
 
+// A browser shows a reply without the CORS header as a network error, not as this 4xx.
+describe('a body the parser refuses', () => {
+  it.each([
+    { fault: 'is not JSON', body: '{"email":', status: 400, client: '203.0.113.9' },
+    {
+      fault: 'is too large',
+      body: JSON.stringify({ email: 'a'.repeat(200_000) }),
+      status: 413,
+      client: '203.0.113.10',
+    },
+  ])(
+    'given a body that $fault from an allowed origin, when it is sent, then $status with the CORS header',
+    async ({ body, status, client }) => {
+      const res = await request(ctx.app)
+        .post('/login')
+        .set('X-Forwarded-For', client)
+        .set('Origin', 'https://app.example.com')
+        .set('Content-Type', 'application/json')
+        .send(body)
+
+      expect(res.status).toBe(status)
+      expect(res.headers['access-control-allow-origin']).toBe('https://app.example.com')
+    }
+  )
+})
+
 describe('the standard rate limit', () => {
   it('given RATE_LIMIT_MAX=2, when a client sends a third request, then 429', async () => {
     await get('/me', '203.0.113.3')

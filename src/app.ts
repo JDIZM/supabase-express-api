@@ -48,14 +48,15 @@ app.use(
   })
 )
 
+// Apply CORS middleware to all routes before defining them. It also answers pre-flight requests.
+// Before the body parsers, so their refusals carry the CORS headers too.
+app.use(cors(corsOptions))
+
 // parse application/x-www-form-urlencoded
 app.use(express.urlencoded({ extended: true }))
 
 // parse application/json
 app.use(express.json())
-
-// Apply CORS middleware to all routes before defining them. It also answers pre-flight requests.
-app.use(cors(corsOptions))
 
 // Before the rate limiter: health checks must not be refused or use up a caller's quota.
 app.get('/health', (_req: Request, res: Response) => {
