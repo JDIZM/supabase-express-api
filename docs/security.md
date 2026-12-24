@@ -80,6 +80,8 @@ Each limit counts requests from one client address. All of them are in [`src/mid
 | `POST /login` and `POST /refresh` together | 60 | Every request |
 | `/admin/*` | 20 | Failed requests |
 
+For login and refresh, a 5xx reply such as 503 is not a failed request, so an outage does not use up the limit.
+
 You can change only the first one, with `RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW_MINUTES`.
 
 If the app is behind a proxy, set `TRUST_PROXY`. Without it, all clients share one address.
