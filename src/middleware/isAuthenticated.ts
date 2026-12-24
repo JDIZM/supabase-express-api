@@ -58,10 +58,9 @@ export const isAuthenticated = async (
 
   logger.debug({ msg: `Verified user token for accountId: ${sub}` })
 
-  // Attach user and workspace to request and verify permissions in isAuthorized middleware or to be used within route handlers.
+  // Attach the user to the request: isAuthorized checks permissions and sets the workspace.
   req.accountId = sub
   req.email = email
-  req.workspaceId = (req.headers['x-workspace-id'] as string) ?? ''
 
   return next()
 }
