@@ -85,4 +85,12 @@ This finds a broken migration before it reaches a real database. The job needs n
 
 1. Set the new version in `package.json`. The OpenAPI document shows this version.
 2. If the release has breaking changes, add them to [Upgrading](upgrading.md).
-3. Publish a GitHub release with a tag such as `v3.0.0`.
+3. Check that the [slide deck](deck/supabase-express-api.html) still matches the project. Then export the PDF again with Chrome or Chromium headless, from the root of the repo. `chrome` stands for the path of your browser:
+
+   ```bash
+   chrome --headless=new --no-pdf-header-footer \
+     --print-to-pdf=docs/deck/supabase-express-api.pdf \
+     "file://$PWD/docs/deck/supabase-express-api.html"
+   ```
+
+4. Publish a GitHub release with a tag such as `v3.0.0`.

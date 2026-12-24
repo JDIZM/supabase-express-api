@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 1044" width="960" height="1044" role="img" aria-labelledby="t d" font-family="Poppins, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" fill="#1a1a1d">
+  <title id="t">How a request moves through supabase-express-api</title>
+  <desc id="d">A client sends a request. Every request gets security headers, a log line, a CORS check and body parsing. Then the rate limit, the token check (isAuthenticated), the account status check, the permission check (isAuthorized) and the input check (validateRequest) run, in that order, before the handler. The handler and the checks read Postgres through Drizzle ORM. Supabase Auth checks tokens and runs sign-up, login, refresh and account invitations. Replies are JSON. The app does not start if a route skips the permission check, a signed-in route skips the account check, or input is checked before permission.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#1a1a1d"/></marker>
+  </defs>
+  <style>
+    .box{fill:#fff;stroke:#1a1a1d;stroke-width:2}
+    .h{font-size:19px;font-weight:800}
+    .s{font-size:14.5px;fill:#52607a}
+    .m{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:14px;fill:#b23526;font-weight:600}
+    .n{font-size:16px;font-weight:800;fill:#fff;text-anchor:middle}
+    .l{font-size:13.5px;font-weight:700;fill:#b23526}
+    .line{fill:none;stroke:#1a1a1d;stroke-width:2;marker-end:url(#a)}
+  </style>
+  <rect width="960" height="1044" rx="20" fill="#fafafa"/>
+
+  <rect x="32" y="24" width="540" height="54" rx="12" fill="#1a1a1d"/>
+  <text x="302" y="57" text-anchor="middle" fill="#fff" font-size="19" font-weight="800">Client: web app, mobile app or script</text>
+
+  <rect x="16" y="96" width="572" height="664" rx="18" fill="none" stroke="#c9c9cf" stroke-width="2"/>
+
+  <rect class="box" x="32" y="112" width="540" height="66" rx="12"/>
+  <text class="h" x="96" y="140">Every request</text>
+  <text class="s" x="96" y="162">Security headers, request log, CORS, body parsing</text>
+  <text class="m" x="556" y="140" text-anchor="end">src/app.ts</text>
+
+  <rect class="box" x="32" y="206" width="540" height="66" rx="12"/>
+  <circle cx="64" cy="239" r="16" fill="#e85b46"/><text class="n" x="64" y="245">1</text>
+  <text class="h" x="96" y="234">Too many requests?</text>
+  <text class="s" x="96" y="256">Rate limit per client address. Stricter on sign-in and /admin</text>
+  <text class="m" x="556" y="234" text-anchor="end">rateLimiter</text>
+
+  <rect class="box" x="32" y="300" width="540" height="66" rx="12"/>
+  <circle cx="64" cy="333" r="16" fill="#e85b46"/><text class="n" x="64" y="339">2</text>
+  <text class="h" x="96" y="328">Who is it?</text>
+  <text class="s" x="96" y="350">Checks the Supabase access token. Public routes pass</text>
+  <text class="m" x="556" y="328" text-anchor="end">isAuthenticated</text>
+
+  <rect class="box" x="32" y="394" width="540" height="66" rx="12"/>
+  <circle cx="64" cy="427" r="16" fill="#e85b46"/><text class="n" x="64" y="433">3</text>
+  <text class="h" x="96" y="422">Is the account active?</text>
+  <text class="s" x="96" y="444">Signed-in routes only. Reads the account in Postgres</text>
+  <text class="m" x="556" y="422" text-anchor="end">checkAccountStatus</text>
+
+  <rect class="box" x="32" y="488" width="540" height="66" rx="12"/>
+  <circle cx="64" cy="521" r="16" fill="#e85b46"/><text class="n" x="64" y="527">4</text>
+  <text class="h" x="96" y="516">Is this allowed?</text>
+  <text class="s" x="96" y="538">Role from the permission map and the membership row</text>
+  <text class="m" x="556" y="516" text-anchor="end">isAuthorized</text>
+
+  <rect class="box" x="32" y="582" width="540" height="66" rx="12"/>
+  <circle cx="64" cy="615" r="16" fill="#e85b46"/><text class="n" x="64" y="621">5</text>
+  <text class="h" x="96" y="610">Is the input correct?</text>
+  <text class="s" x="96" y="632">Zod checks the body, path and query, on routes that use it</text>
+  <text class="m" x="556" y="610" text-anchor="end">validateRequest</text>
+
+  <rect x="32" y="676" width="540" height="66" rx="12" fill="#ffc832" stroke="#1a1a1d" stroke-width="2"/>
+  <text class="h" x="96" y="704">Handler: does the work</text>
+  <text font-size="14.5" x="96" y="726">Audited changes write the log in the same transaction</text>
+  <text class="m" x="556" y="704" text-anchor="end" style="fill:#1a1a1d">src/handlers/</text>
+
+  <rect class="box" x="32" y="786" width="540" height="52" rx="12"/>
+  <text class="h" x="96" y="818">Drizzle ORM</text>
+  <text class="m" x="556" y="818" text-anchor="end">src/schema.ts</text>
+
+  <rect x="32" y="866" width="540" height="132" rx="12" fill="#1a1a1d"/>
+  <text x="56" y="898" fill="#fff" font-size="19" font-weight="800">Postgres</text>
+  <g fill="#e3e3e5" font-family="'JetBrains Mono',ui-monospace,Menlo,monospace" font-size="14.5">
+    <text x="56" y="928">accounts</text>
+    <text x="56" y="953">workspaces</text>
+    <text x="56" y="978">profiles</text>
+    <text x="300" y="928">workspace_memberships</text>
+    <text x="300" y="953">workspace_invitations</text>
+    <text x="300" y="978">audit_logs</text>
+  </g>
+
+  <path class="line" d="M302 78V111"/>
+  <path class="line" d="M302 178V205"/>
+  <path class="line" d="M302 272V299"/>
+  <path class="line" d="M302 366V393"/>
+  <path class="line" d="M302 460V487"/>
+  <path class="line" d="M302 554V581"/>
+  <path class="line" d="M302 648V675"/>
+  <path class="line" d="M302 742V785"/>
+  <path class="line" d="M302 838V865"/>
+
+  <rect class="box" x="630" y="112" width="306" height="160" rx="12"/>
+  <text class="h" x="648" y="142">The reply is JSON</text>
+  <text class="s" x="648" y="167">Success:</text>
+  <text class="m" x="648" y="187">{ code, data, message }</text>
+  <text class="s" x="648" y="213">A refusal or an error:</text>
+  <text class="m" x="648" y="233">{ code, error, message }</text>
+  <text class="s" x="648" y="257">errorHandler builds most errors</text>
+  <path class="line" d="M588 150H629"/>
+  <path class="line" d="M783 112V51H573"/>
+  <text class="l" x="678" y="42" text-anchor="middle">reply</text>
+
+  <rect class="box" x="630" y="292" width="306" height="140" rx="12"/>
+  <text class="h" x="648" y="322">Supabase Auth</text>
+  <text class="s" x="648" y="348">Keys to check tokens</text>
+  <text class="s" x="648" y="370">Sign-up, login, token refresh</text>
+  <text class="s" x="648" y="392">Creates and invites users for</text>
+  <text class="s" x="648" y="414">SuperAdmin account create</text>
+  <path class="line" d="M572 333H629"/>
+  <path class="line" d="M572 709H610V400H629"/>
+
+  <rect x="630" y="468" width="306" height="194" rx="12" fill="#fdeae7"/>
+  <text class="h" x="648" y="498">At startup</text>
+  <text font-size="14.5" x="648" y="524">The app does not start if a</text>
+  <text font-size="14.5" x="648" y="546">route skips the permission</text>
+  <text font-size="14.5" x="648" y="568">check, a signed-in route skips</text>
+  <text font-size="14.5" x="648" y="590">the account check, or input is</text>
+  <text font-size="14.5" x="648" y="612">checked before permission.</text>
+  <text font-size="14.5" x="648" y="640">/health and the docs are exempt</text>
+
+  <rect class="box" x="630" y="786" width="306" height="150" rx="12"/>
+  <text class="h" x="648" y="816">Logs and errors</text>
+  <text class="s" x="648" y="842">Pino writes a log line for</text>
+  <text class="s" x="648" y="864">each request and redacts</text>
+  <text class="s" x="648" y="886">passwords and tokens.</text>
+  <text class="s" x="648" y="914">Sentry is optional (server errors)</text>
+  <path class="line" d="M588 744H610V810H629"/>
+
+  <text class="s" x="32" y="1026">Boxes 1 to 5 are the checks, in the order the code runs them. Checks 3 and 4 also read Postgres.</text>
+</svg>

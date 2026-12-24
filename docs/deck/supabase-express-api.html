@@ -1,0 +1,361 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="icons" content="Lucide (lucide.dev), ISC licence, copyright (c) Lucide Contributors"><title>supabase-express-api: explainer</title>
+<style>
+:root{--ink:#1a1a1d;--paper:#fafafa;--muted:#64748b;--line:#e3e3e5;--soft:#f6f6f7;--coral:#e85b46;--coral-d:#b23526;--coral-bg:#fdeae7;--yellow:#ffc832;--code:#121214}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0e0e0f;color:var(--ink);font-family:Poppins,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+#vp{position:fixed;inset:0;overflow:hidden}
+#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:center center}
+.slide{position:absolute;inset:0;background:var(--paper);padding:56px 84px 70px;display:none;flex-direction:column}
+.slide.on{display:flex}
+.slide.dark{background:var(--ink);color:#fff}
+.kicker{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--coral-d)}
+.dark .kicker{color:var(--coral)}
+.i{width:26px;height:26px;flex:none;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+h1{font-size:76px;line-height:1.04;font-weight:800;letter-spacing:-.025em;margin:22px 0 20px;max-width:1200px}
+h1 em,h2 em{font-style:normal;background:linear-gradient(transparent 62%,var(--yellow) 62%)}
+.dark h1 em{background:none;color:var(--yellow)}
+h2{font-size:46px;line-height:1.1;font-weight:800;letter-spacing:-.02em;margin:12px 0 8px}
+.take{font-size:25px;line-height:1.38;color:var(--muted);margin:0 0 28px;max-width:1300px}
+.dark .take{color:#c6c6cb}
+p,li{font-size:23px;line-height:1.42;margin:0}
+a{color:inherit;text-decoration:underline;text-decoration-color:var(--coral);text-decoration-thickness:3px;text-underline-offset:4px}
+code{font-family:"JetBrains Mono","Fira Code",ui-monospace,Menlo,monospace;font-size:.86em;background:var(--soft);border-radius:6px;padding:1px 7px}
+.body{display:flex;gap:56px;flex:1;min-height:0;align-items:flex-start}
+.col{flex:1;min-width:0;display:flex;flex-direction:column;gap:22px}
+.stack{flex-direction:column;gap:26px}
+h3{font-size:25px;font-weight:800;margin:0 0 12px;display:flex;align-items:center;gap:10px}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:3px solid var(--ink)}
+.nums div{padding:18px 26px 0 0}
+.nums b{display:block;font-size:84px;line-height:1;font-weight:800;letter-spacing:-.03em}
+.nums div:first-child b{color:var(--coral)}
+.nums span{display:block;font-size:20px;line-height:1.35;color:var(--muted);margin-top:8px;max-width:270px}
+ul.il{list-style:none;margin:0;padding:0}
+ul.il li{display:flex;gap:14px;align-items:flex-start;margin:0 0 15px}
+ul.il .i{margin-top:3px;color:var(--coral)}
+ul.il.ok .i{color:var(--ink)}
+ul.il b{font-weight:700}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:16px 56px;counter-reset:s}
+ol.steps li{display:flex;gap:16px;align-items:flex-start;font-size:22px;line-height:1.38;counter-increment:s}
+ol.steps li::before{content:counter(s);flex:none;width:40px;height:40px;border-radius:50%;background:var(--ink);color:#fff;font-weight:800;font-size:19px;display:grid;place-items:center}
+ol.steps small{display:block;font-size:17px;color:var(--muted);font-weight:600;margin-top:2px}
+table{width:100%;border-collapse:collapse;font-size:21px;line-height:1.34}
+th{text-align:left;font-size:15px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);padding:0 16px 12px 0;border-bottom:3px solid var(--ink)}
+td{padding:13px 16px 13px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child{font-weight:700;white-space:nowrap}
+td .i{width:24px;height:24px;vertical-align:-5px;margin-right:6px}
+.n{color:var(--coral-d);font-weight:700}.n .i{color:var(--coral)}
+.win{background:var(--code);border-radius:14px;box-shadow:0 18px 40px -12px rgba(0,0,0,.45);overflow:hidden}
+.win .bar{display:flex;gap:8px;align-items:center;padding:14px 18px}
+.win .bar i{width:13px;height:13px;border-radius:50%;background:#ff5f56}.win .bar i:nth-child(2){background:#ffbd2e}.win .bar i:nth-child(3){background:#27c93f}
+.win .bar span{margin-left:10px;font:600 14px "JetBrains Mono",ui-monospace,Menlo,monospace;color:#7f7f8a}
+.win .c{color:#a3a3ab}
+.win pre{margin:0;padding:4px 24px 24px;font:500 18px/1.6 "JetBrains Mono","Fira Code",ui-monospace,Menlo,monospace;color:#e3e3e5;white-space:pre}
+.foot{position:absolute;left:84px;right:300px;bottom:24px;display:flex;gap:24px;font-size:15px;color:var(--muted)}
+.dark .foot{color:#a3a3ab}
+.nav{position:fixed;right:22px;bottom:16px;display:flex;align-items:center;gap:10px;color:#e3e3e5;font-size:14px;background:rgba(14,14,15,.75);border-radius:999px;padding:3px 8px}
+.nav button{width:34px;height:34px;border-radius:50%;border:1.5px solid #7f7f8a;background:transparent;color:#e3e3e5;font-size:15px;cursor:pointer}
+.nav button:disabled{opacity:.3}
+.prog{position:fixed;left:0;bottom:0;height:4px;background:var(--coral);transition:width .2s}
+@page{size:1600px 900px;margin:0}
+@media print{*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}html,body{overflow:visible;background:#fff;height:auto}#vp{position:static!important;overflow:visible!important;height:auto!important}#stage{position:static!important;transform:none!important;width:auto!important;height:auto!important;left:auto!important;top:auto!important;margin:0}.slide{display:flex!important;position:relative;width:1600px;height:900px;box-sizing:border-box;overflow:hidden;break-after:page;page-break-after:always;break-inside:avoid}.slide:last-of-type{break-after:auto;page-break-after:auto}.nav,.prog{display:none!important}.win{box-shadow:none}}
+h2+.body{margin-top:26px}
+ol.secs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:14px 56px;counter-reset:s 2;width:100%}
+ol.secs li{display:flex;gap:16px;align-items:flex-start;font-size:22px;line-height:1.35;counter-increment:s;border-top:1px solid var(--line);padding-top:12px}
+ol.secs li::before{content:counter(s);flex:none;width:40px;height:40px;border-radius:50%;background:var(--ink);color:#fff;font-weight:800;font-size:19px;display:grid;place-items:center}
+ol.secs small{display:block;font-size:17px;color:var(--muted)}ol.secs b{font-weight:800}
+td small{display:block;font-size:16px;color:var(--muted);font-weight:500}
+.chain,.spans{display:grid;grid-template-columns:repeat(var(--n,5),1fr);gap:36px}
+.chain{margin-top:22px}
+.node{position:relative;background:#fff;border:1.5px solid var(--ink);border-radius:14px;padding:24px 16px 18px;min-height:240px}
+.node h3{font-size:23px;line-height:1.15;margin:0 0 10px;gap:8px}.node h3 .i{color:var(--coral)}
+.node p{font-size:19px;line-height:1.36}
+.node code{display:block;background:none;padding:0;margin:-4px 0 8px;font-size:14px;color:var(--muted)}
+.node .k{display:inline-block;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--coral-d);margin-bottom:6px}
+.node.you .k{background:var(--yellow);color:var(--ink);border-radius:999px;padding:2px 10px}
+.node>.n{position:absolute;top:-17px;left:-15px;width:34px;height:34px;border-radius:50%;background:var(--coral);color:#fff;font-size:17px;font-weight:800;display:grid;place-items:center}
+.node:not(:last-child)::after{content:"";position:absolute;right:-31px;top:50%;margin-top:-12px;border:12px solid transparent;border-left:18px solid var(--ink);border-right:0}
+.spans{margin-top:18px}.spans div{border-top:3px solid var(--ink);padding-top:10px;font-size:20px;line-height:1.35}.spans b{display:block}
+.see,.note{display:flex;gap:12px;align-items:flex-start;font-size:21px;line-height:1.42}.see .i{color:var(--ink)}.note .i{color:var(--coral)}
+@media (orientation:landscape) and (max-height:500px),(orientation:portrait) and (max-width:500px){#stage{--nav:300px}.slide{padding:26px 44px 48px}.foot{left:44px;right:var(--nav);bottom:12px}.foot>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.nav{right:6px;bottom:6px;gap:6px;font-size:12px}.nav button{width:30px;height:30px}.prog{height:3px}}
+.turn{display:none}
+@media (orientation:portrait) and (max-width:500px){#vp{inset:auto;left:50%;top:50%;width:100vh;width:100dvh;height:100vw;height:100dvw;transform:translate(-50%,-50%) rotate(90deg)}.nav{right:calc(100% - 6px);width:max-content;transform-origin:100% 100%;transform:rotate(90deg)}.prog{--p:0;left:0;top:0;bottom:auto;width:calc(100dvh*var(--p,0))!important;transform-origin:0 0;transform:rotate(90deg) translateY(-100%)}.turn{display:flex;position:fixed;left:12px;right:12px;top:12px;z-index:9;align-items:center;gap:10px;background:var(--yellow);color:var(--ink);border-radius:12px;padding:10px 14px;font-size:14px;font-weight:600}.turn button{margin-left:auto;border:0;background:none;color:var(--ink);font-size:22px;line-height:1;cursor:pointer}}
+.turn[hidden]{display:none!important}
+@media print{.turn{display:none!important}}
+table.tight{font-size:19px}table.tight td{padding:9px 14px 9px 0}
+td code,td:first-child code{background:none;padding:0}
+ol.steps.one{grid-template-columns:1fr}
+.win.cmds pre{font-size:17px;line-height:1.55}
+.mark{width:150px;height:150px;flex:none;margin-bottom:40px}
+
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+<symbol id="branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+<symbol id="alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/></symbol>
+<symbol id="screen" viewBox="0 0 24 24"><path d="M2 3h20M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3M7 21l5-5 5 5"/></symbol>
+<symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+<symbol id="list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+<symbol id="users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+</defs></svg>
+<div id="vp"><div id="stage">
+<section class="slide dark on" style="justify-content:center">
+<svg class="mark" viewBox="0 0 128 128" role="img" aria-label="Logo: a layered shield between two brackets"><rect width="128" height="128" rx="24" fill="#fafafa"/><path d="M32 24H16v80h16M96 24h16v80H96" fill="none" stroke="#1a1a1d" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><clipPath id="cover-shield"><path d="M36 32 64 22l28 10v32c0 21-12 34-28 43-16-9-28-22-28-43z"/></clipPath><g clip-path="url(#cover-shield)"><path d="M32 20h64v30H32z" fill="#ffc832"/><path d="M32 55h64v21H32z" fill="#e85b46"/><path d="M32 81h64v30H32z" fill="#1a1a1d"/></g></svg>
+<div class="kicker"><svg class="i"><use href="#shield"/></svg>Template explainer</div>
+<h1>A multi-tenant API template with the <em>checks already in place</em></h1>
+<p class="take">supabase-express-api is a Node, Express and TypeScript API. Supabase signs people in. Postgres holds the data. Multi-tenant means that one app serves many separate workspaces.</p>
+<p class="take">Describes v4</p>
+<div class="foot"><span>Source: README.md, package.json</span></div>
+</section>
+
+<section class="slide">
+<div class="kicker"><svg class="i"><use href="#list"/></svg>Contents</div>
+<h2>Nine short answers, <em>one slide each</em></h2>
+<p class="take">Read down the left column, then the right.</p>
+<div class="body"><ol class="secs" style="grid-template-rows:repeat(5,auto);grid-auto-flow:column">
+<li><span><b>At a glance</b><small>The size of the template</small></span></li>
+<li><span><b>What you get</b><small>The features that exist</small></span></li>
+<li><span><b>The stack</b><small>Each part and where it is</small></span></li>
+<li><span><b>The request path</b><small>The checks, in order</small></span></li>
+<li><span><b>Workspaces and roles</b><small>Tables and who can do what</small></span></li>
+<li><span><b>Security</b><small>What is on by default</small></span></li>
+<li><span><b>Run it locally</b><small>Commands from clone to start</small></span></li>
+<li><span><b>Deploy and upgrade</b><small>Your steps, and version 4</small></span></li>
+<li><span><b>Read next</b><small>The pages with the detail</small></span></li>
+</ol></div>
+<div class="foot"><span>Source: the slides of this deck</span></div>
+</section>
+
+<section class="slide">
+<div class="kicker"><svg class="i"><use href="#folder"/></svg>3 · At a glance</div>
+<h2>The template <em>in numbers</em></h2>
+<p class="take">Counted in version 4.</p>
+<div class="body stack">
+<div class="nums" style="width:100%">
+<div><b>26</b><span>routes in the OpenAPI document (the machine-readable list of routes)</span></div>
+<div><b>400+</b><span>test cases when you run <code>pnpm test</code></span></div>
+<div><b>6</b><span>database tables</span></div>
+<div><b>5</b><span>checks before the handler of a signed-in route. The input check runs on routes that use it</span></div>
+</div>
+<ul class="il">
+<li><svg class="i"><use href="#check"/></svg><span><b>Real database in tests.</b> Most tests run the real app on a real Postgres, with a stand-in for Supabase.</span></li>
+<li><svg class="i"><use href="#check"/></svg><span><b>Open source.</b> MIT licence. Use it as the start of your own API.</span></li>
+</ul>
+</div>
+<div class="foot"><span>Counted from src/docs/openapi.ts (registerPath, with GET /health), the pnpm test report, src/schema.ts (pgTable)</span></div>
+</section>
+
+<section class="slide">
+<div class="kicker"><svg class="i"><use href="#grid"/></svg>4 · What you get</div>
+<h2>You start with <em>people, workspaces and roles</em> done</h2>
+<p class="take">A workspace is one customer's own space inside the app.</p>
+<div class="body">
+<div class="col"><h3><svg class="i"><use href="#users"/></svg>For the people who use your app</h3><ul class="il">
+<li><svg class="i"><use href="#check"/></svg><span><b>Sign-up, login and token refresh</b> with Supabase. A token is the proof that a person signed in.</span></li>
+<li><svg class="i"><use href="#check"/></svg><span><b>Workspaces</b> with <code>admin</code> and <code>user</code> roles, and a SuperAdmin level above them.</span></li>
+<li><svg class="i"><use href="#check"/></svg><span><b>Invitations.</b> A person joins a workspace only when they accept one.</span></li>
+<li><svg class="i"><use href="#check"/></svg><span><b>A new owner.</b> The owner can give the workspace to another admin.</span></li>
+</ul></div>
+<div class="col"><h3><svg class="i"><use href="#screen"/></svg>For you, the developer</h3><ul class="il ok">
+<li><svg class="i"><use href="#check"/></svg><span><b>An audit log</b> of admin, workspace and member changes.</span></li>
+<li><svg class="i"><use href="#check"/></svg><span><b>Rate limits</b> for each client address.</span></li>
+<li><svg class="i"><use href="#check"/></svg><span><b>Route docs</b> in the browser at <code>/docs</code> (not in production).</span></li>
+<li><svg class="i"><use href="#check"/></svg><span><b>A Docker image and a CI workflow</b> (checks that run on each pull request).</span></li>
+<li><svg class="i"><use href="#alert"/></svg><span><b>No invitation email.</b> Your project sends the workspace invitation token to the person.</span></li>
+</ul></div>
+</div>
+<div class="foot"><span>Source: README.md, docs/security.md, Dockerfile, .github/workflows/main.yml</span></div>
+</section>
+
+<section class="slide">
+<div class="kicker"><svg class="i"><use href="#grid"/></svg>5 · The stack</div>
+<h2>Common parts, <em>each in a known place</em></h2>
+<p class="take">Versions are in package.json. Use Node 24. Node 22.13 or newer also works.</p>
+<div class="body"><table class="tight">
+<tr><th>Part</th><th>What it does</th><th>Where in the repo</th></tr>
+<tr><td>Express 5</td><td>The web server and its routes</td><td><code>src/app.ts</code> <code>src/routes/</code></td></tr>
+<tr><td>TypeScript</td><td>Finds type mistakes before the code runs</td><td><code>tsconfig.json</code></td></tr>
+<tr><td>Supabase Auth</td><td>Signs people in and issues tokens</td><td><code>src/services/supabase.ts</code></td></tr>
+<tr><td>Postgres 17</td><td>The database</td><td><code>docker-compose.yml</code> <code>supabase/config.toml</code></td></tr>
+<tr><td>Drizzle ORM</td><td>Tables, queries and migrations (database changes) in code</td><td><code>src/schema.ts</code> <code>drizzle/</code></td></tr>
+<tr><td>Zod</td><td>Checks the input and the settings</td><td><code>src/request-schemas.ts</code> <code>src/config.ts</code></td></tr>
+<tr><td>Pino</td><td>Writes logs as JSON</td><td><code>src/helpers/logger.ts</code></td></tr>
+<tr><td>Helmet, CORS</td><td>Security headers, and which websites may call the API</td><td><code>src/app.ts</code> <code>src/cors.ts</code></td></tr>
+<tr><td>OpenAPI, Swagger UI</td><td>The route reference at <code>/docs</code></td><td><code>src/docs/</code></td></tr>
+<tr><td>Vitest, supertest</td><td>The tests</td><td><code>src/**/*.test.ts</code></td></tr>
+<tr><td>Sentry (optional)</td><td>Collects error reports</td><td><code>src/services/sentry.ts</code></td></tr>
+</table></div>
+<div class="foot"><span>Source: package.json and the files in the right column</span></div>
+</section>
+
+<section class="slide">
+<div class="kicker"><svg class="i"><use href="#branch"/></svg>6 · The request path</div>
+<h2>A signed-in request <em>passes five checks</em>, in order</h2>
+<p class="take">A check that fails ends the request. The reply is JSON with a code, an error name and a message.</p>
+<div class="body stack"><div class="chain" style="--n:6">
+<div class="node"><span class="n">1</span><h3>Rate limit</h3><code>rateLimiter</code><p>Too many requests from one address? The reply is 429.</p></div>
+<div class="node"><span class="n">2</span><h3>Sign-in</h3><code>isAuthenticated</code><p>Is the Supabase token valid? If not, 401. If Supabase is down, 503.</p></div>
+<div class="node"><span class="n">3</span><h3>Status</h3><code>checkAccountStatus</code><p>Is the account active? A suspended account gets 403.</p></div>
+<div class="node"><span class="n">4</span><h3>Permission</h3><code>isAuthorized</code><p>Does the role allow this route in this workspace? If not, 403.</p></div>
+<div class="node"><span class="n">5</span><h3>Input</h3><code>validateRequest</code><p>Are the body, path and query correct? If not, 400.</p></div>
+<div class="node you"><span class="n">6</span><h3>Handler</h3><code>src/handlers/</code><p>Does the work in the database and sends the reply.</p><span class="k">Your code</span></div>
+</div>
+<div class="spans" style="--n:6"><div style="grid-column:1/2"><b>First</b>Count the request.</div><div style="grid-column:2/5"><b>Who are you, and what may you do?</b>These run before the input check.</div><div style="grid-column:5/7"><b>Only then, what did you send?</b>A caller without permission learns nothing about the input.</div></div>
+<p class="see"><svg class="i"><use href="#arrow"/></svg><span><b>Public routes</b> (<code>/signup</code>, <code>/login</code>, <code>/refresh</code>) need no token and have no status check. <code>GET /health</code> answers before the rate limit.</span></p>
+</div>
+<div class="foot"><span>Source: src/routes/, src/app.ts, src/middleware/</span></div>
+</section>
+
+<section class="slide">
+<div class="kicker"><svg class="i"><use href="#users"/></svg>7 · Workspaces and roles</div>
+<h2>One database, <em>many separate workspaces</em></h2>
+<p class="take">Each workspace is a tenant: its members and data stay apart from the others. A membership row gives a person a role in it.</p>
+<div class="body">
+<div class="col"><h3><svg class="i"><use href="#folder"/></svg>Six tables</h3><table class="tight">
+<tr><th>Table</th><th>Holds</th></tr>
+<tr><td><code>accounts</code></td><td>One row per person</td></tr>
+<tr><td><code>workspaces</code></td><td>Each tenant, with one owner</td></tr>
+<tr><td><code>profiles</code></td><td>A person's name in a workspace</td></tr>
+<tr><td><code>workspace_memberships</code></td><td>Who is in it, as admin or user</td></tr>
+<tr><td><code>workspace_invitations</code></td><td>Invitations and their state</td></tr>
+<tr><td><code>audit_logs</code></td><td>Who did what</td></tr>
+</table></div>
+<div class="col"><h3><svg class="i"><use href="#lock"/></svg>Four levels of access</h3><table class="tight">
+<tr><th>Level</th><th>Can do</th></tr>
+<tr><td>user</td><td>Read the workspace and its members. Change their own profile in it</td></tr>
+<tr><td>admin</td><td>Also manage members and invitations</td></tr>
+<tr><td>Owner</td><td>An admin who can also delete the workspace or give it away</td></tr>
+<tr><td>SuperAdmin</td><td>Uses the <code>/admin</code> routes. A flag on the account, not a workspace role</td></tr>
+</table>
+<p class="note"><svg class="i"><use href="#alert"/></svg><span>The API code keeps workspaces apart. Row-level security (a Postgres rule that hides rows) does not protect this API.</span></p></div>
+</div>
+<div class="foot"><span>Source: src/schema.ts, src/helpers/permissions.ts, docs/security.md</span></div>
+</section>
+
+<section class="slide">
+<div class="kicker"><svg class="i"><use href="#shield"/></svg>8 · Security by default</div>
+<h2>Six protections are <em>on by default</em></h2>
+<p class="take">They are in the template before you write a line.</p>
+<div class="body" style="flex:0 0 auto">
+<div class="col"><ul class="il">
+<li><svg class="i"><use href="#lock"/></svg><span><b>A guard at startup.</b> The app does not start if a route misses its permission check or its account status check.</span></li>
+<li><svg class="i"><use href="#lock"/></svg><span><b>Permission before input.</b> A caller who cannot use a route never learns what input it takes.</span></li>
+<li><svg class="i"><use href="#lock"/></svg><span><b>Rate limits.</b> In 15 minutes: 100 requests per address (you can change this), 5 failed logins and 5 sign-ups. Admin routes have their own limit.</span></li>
+</ul></div>
+<div class="col"><ul class="il">
+<li><svg class="i"><use href="#lock"/></svg><span><b>Logs hide secret fields.</b> Passwords, tokens, cookies and the Supabase secret key show as <code>[REDACTED]</code>. It does not find a secret inside free text.</span></li>
+<li><svg class="i"><use href="#lock"/></svg><span><b>One account per email.</b> Upper and lower case count as the same email.</span></li>
+<li><svg class="i"><use href="#lock"/></svg><span><b>An audit log.</b> The log row and the change are saved together, or neither is.</span></li>
+</ul></div>
+</div>
+<p class="note" style="margin-top:28px"><svg class="i"><use href="#alert"/></svg><span><b>Know the limits.</b> Each running copy of the app counts rate limits on its own. The API only adds audit rows, but its database role can also change them.</span></p>
+<div class="foot"><span>Source: src/helpers/permissions.ts, src/middleware/, src/helpers/logger.ts, src/schema.ts, src/services/auditLog.ts, docs/security.md</span></div>
+</section>
+
+<section class="slide">
+<div class="kicker"><svg class="i"><use href="#screen"/></svg>9 · Run it locally</div>
+<h2>From clone to a running API <em>in seven steps</em></h2>
+<p class="take">You need Node 24, Docker and a Supabase project for sign-in.</p>
+<div class="body">
+<div class="col" style="flex:1.25"><div class="win cmds"><div class="bar"><i></i><i></i><i></i><span>terminal</span></div>
+<pre><span class="c"># 1  turn on pnpm</span>
+npm install --global corepack@latest
+corepack enable
+<span class="c"># 2  get the code</span>
+git clone https://github.com/JDIZM/supabase-express-api.git
+cd supabase-express-api
+cp .env.example .env
+pnpm install
+<span class="c"># 3  edit .env (see the notes)</span>
+<span class="c"># 4  start Postgres, then wait a few seconds</span>
+docker compose up -d db
+<span class="c"># 5  create the tables</span>
+pnpm migrate
+<span class="c"># 6  add the sample data</span>
+pnpm seed
+<span class="c"># 7  start the API</span>
+pnpm dev</pre></div></div>
+<div class="col"><ul class="il ok">
+<li><svg class="i"><use href="#arrow"/></svg><span><b>In step 3,</b> set the three <code>SUPABASE_</code> values of your project.</span></li>
+<li><svg class="i"><use href="#arrow"/></svg><span><b>Then open</b> <code>http://localhost:4000/docs</code> to read and try the routes.</span></li>
+<li><svg class="i"><use href="#alert"/></svg><span><b>If <code>pnpm migrate</code> fails</b> with exit code 1, run it again.</span></li>
+<li><svg class="i"><use href="#alert"/></svg><span><b>Sample accounts cannot sign in.</b> They exist only in your database. Create one with <code>POST /signup</code>. Confirm the email first if Supabase asks for it.</span></li>
+</ul></div>
+</div>
+<div class="foot"><span>Source: README.md, Quick start</span></div>
+</section>
+
+<section class="slide">
+<div class="kicker"><svg class="i"><use href="#arrow"/></svg>10 · Deploy and upgrade</div>
+<h2>You deploy it, <em>the template gives you the parts</em></h2>
+<p class="take">No workflow here releases the app or changes your real database.</p>
+<div class="body">
+<div class="col"><h3><svg class="i"><use href="#branch"/></svg>For each deploy</h3><ol class="steps one">
+<li><span>Back up the database</span></li>
+<li><span>Run <code>pnpm migrate</code> against it</span></li>
+<li><span>Deploy the new code straight after</span></li>
+</ol>
+<ul class="il ok">
+<li><svg class="i"><use href="#check"/></svg><span>The <code>Dockerfile</code> builds a production image.</span></li>
+<li><svg class="i"><use href="#check"/></svg><span>CI lints, checks types, builds, tests, and applies each migration to an empty database.</span></li>
+<li><svg class="i"><use href="#alert"/></svg><span>Production needs an encrypted database connection, or an explicit <code>sslmode=disable</code>.</span></li>
+</ul></div>
+<div class="col"><h3><svg class="i"><use href="#alert"/></svg>Main changes from version 3</h3><ul class="il">
+<li><svg class="i"><use href="#arrow"/></svg><span><b>Set <code>CORS_ORIGINS</code></b> in production. By default no browser origin can call the API.</span></li>
+<li><svg class="i"><use href="#arrow"/></svg><span><b><code>POST /workspaces</code></b> now answers 201.</span></li>
+<li><svg class="i"><use href="#arrow"/></svg><span><b><code>POST /admin/accounts</code></b> now emails an invitation. It needs <code>SUPABASE_SECRET_KEY</code>.</span></li>
+<li><svg class="i"><use href="#arrow"/></svg><span><b>Your signed-in routes</b> need <code>checkAccountStatus</code>, or startup fails.</span></li>
+<li><svg class="i"><use href="#arrow"/></svg><span><b><code>createAuditLog</code></b> now takes the transaction first.</span></li>
+</ul>
+<p>Read <a href="https://github.com/JDIZM/supabase-express-api/blob/main/docs/upgrading.md">docs/upgrading.md</a> before you upgrade.</p></div>
+</div>
+<div class="foot"><span>Source: docs/deployment.md, docs/upgrading.md, .github/workflows/main.yml</span></div>
+</section>
+
+<section class="slide">
+<div class="kicker"><svg class="i"><use href="#search"/></svg>11 · Read next</div>
+<h2>The detail lives <em>in the repo's own pages</em></h2>
+<p class="take">This deck is a summary. Where a page and a slide differ, trust the page and the code.</p>
+<div class="body"><table class="tight">
+<tr><th>Page</th><th>Read it for</th></tr>
+<tr><td><a href="https://github.com/JDIZM/supabase-express-api/blob/main/README.md">README.md</a></td><td>Quick start, settings, routes and how to add a route</td></tr>
+<tr><td><a href="https://github.com/JDIZM/supabase-express-api/blob/main/docs/database.md">docs/database.md</a></td><td>Tables, migrations and sample data</td></tr>
+<tr><td><a href="https://github.com/JDIZM/supabase-express-api/blob/main/docs/security.md">docs/security.md</a></td><td>Sign-in, roles, invitations, rate limits and the audit log</td></tr>
+<tr><td><a href="https://github.com/JDIZM/supabase-express-api/blob/main/docs/deployment.md">docs/deployment.md</a></td><td>Docker, production settings, CI and releases</td></tr>
+<tr><td><a href="https://github.com/JDIZM/supabase-express-api/blob/main/docs/upgrading.md">docs/upgrading.md</a></td><td>Breaking changes in each major version</td></tr>
+<tr><td><a href="https://github.com/JDIZM/supabase-express-api/blob/main/docs/debugging.md">docs/debugging.md</a></td><td>Debugger, logs and tokens</td></tr>
+<tr><td><a href="https://github.com/JDIZM/supabase-express-api/blob/main/AGENTS.md">AGENTS.md</a></td><td>Code rules for contributors and coding agents</td></tr>
+</table></div>
+<div class="foot"><span>Source: README.md, docs/</span></div>
+</section>
+
+</div></div>
+<div class="turn" role="note">Slides are turned: hold your phone sideways.<button aria-label="Dismiss" onclick="this.parentNode.hidden=true">×</button></div>
+<div class="nav"><button id="prev" aria-label="Previous slide">←</button><span id="count"></span><button id="next" aria-label="Next slide">→</button></div>
+<div class="prog" id="prog"></div>
+<script>
+const stage=document.getElementById('stage'),slides=[...document.querySelectorAll('.slide')],prog=document.getElementById('prog'),count=document.getElementById('count'),prev=document.getElementById('prev'),next=document.getElementById('next');let i=0
+slides.forEach((s,k)=>{const q=s.querySelector('.kicker'),t=q&&[...q.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());if(t)t.textContent=t.textContent.replace(/^(\s*)(\d{1,2}|\{n\})[a-z]?(?= · )/,'$1'+(k+1))})
+const vp=document.getElementById('vp'),phone=matchMedia('(orientation:landscape) and (max-height:500px),(orientation:portrait) and (max-width:500px)'),turned=matchMedia('(orientation:portrait) and (max-width:500px)');let bumped=[]
+function unbump(){bumped.forEach(([e,v])=>e.style.fontSize=v);bumped=[]}
+function fits(sl,whole){const T=turned.matches,R=e=>{const b=e.getBoundingClientRect();return T?{top:-b.right,bottom:-b.left,left:b.top,right:b.bottom,height:b.width}:b},r=R(sl),f=sl.querySelector('.foot'),lim=f&&f.getClientRects().length?R(f).top:r.bottom,nav=document.querySelector('.nav'),nv=whole&&nav?R(nav):null;for(const e of sl.querySelectorAll('*')){if(e.closest('.foot'))continue;if(e.children.length&&![...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))continue;const b=R(e);if(!b.height)continue;let bot=b.bottom,rt=b.right;for(let c=e.parentElement;c&&c!==sl;c=c.parentElement){const o=getComputedStyle(c);if(o.overflowY!=='visible')bot=Math.min(bot,R(c).bottom);if(o.overflowX!=='visible')rt=Math.min(rt,R(c).right)}if(bot>lim+1||rt>r.right+1)return false;if(nv&&rt>nv.left&&bot>nv.top+1&&b.top<nv.bottom)return false}return true}
+function place(w,h,s,top){unbump();Object.assign(stage.style,{width:w+'px',height:h+'px',left:top?'0':'',top:top?'0':'',transformOrigin:top?'0 0':'',transform:top?'scale('+s+')':'translate(-50%,-50%) scale('+s+')'});const nb=document.querySelector('.nav')?.getBoundingClientRect();stage.style.setProperty('--nav',Math.ceil(((nb?Math.max(nb.width,nb.height):136)+14)/s)+'px')}
+function fit(){unbump();vp.style.overflowY='';vp.scrollTop=0;const sl=document.querySelector('.slide.on');if(!phone.matches||!sl){Object.assign(stage.style,{width:'',height:'',left:'',top:'',transformOrigin:''});stage.style.removeProperty('--nav');const s=Math.min(innerWidth/1600,innerHeight/900);stage.style.transform='translate(-50%,-50%) scale('+s+')';return}
+  const W=turned.matches?innerHeight:innerWidth,H=turned.matches?innerWidth:innerHeight
+  const txt=[...sl.querySelectorAll('*')].filter(e=>!e.closest('svg')&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())).map(e=>[e,parseFloat(getComputedStyle(e).fontSize)]),floor=(s,F)=>txt.forEach(([e,fs])=>{if(fs*s<F){bumped.push([e,e.style.fontSize]);e.style.fontSize=F/s+'px'}})
+  for(const F of[10,9,8])for(let h=640;h<=900;h+=40){const s=H/h;place(Math.round(h*W/H),h,s);floor(s,F);if(fits(sl,1))return}
+  const s=W/1600;vp.style.overflowY='auto';for(let h=Math.ceil(H/s);h<4000;h+=40){place(1600,h,s,1);floor(s,10);if(fits(sl))return}}
+function show(n){i=Math.max(0,Math.min(slides.length-1,n));slides.forEach((s,k)=>s.classList.toggle('on',k===i));count.textContent=(i+1)+' / '+slides.length;prog.style.width=(i+1)/slides.length*100+'%';prog.style.setProperty('--p',(i+1)/slides.length);prev.disabled=i===0;next.disabled=i===slides.length-1;history.replaceState(null,'','#'+(i+1))}
+prev.onclick=()=>show(i-1);next.onclick=()=>show(i+1)
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key===' '||e.key==='PageDown')show(i+1);if(e.key==='ArrowLeft'||e.key==='PageUp')show(i-1);if(e.key==='Home')show(0);if(e.key==='End')show(slides.length-1);if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})}})
+addEventListener('hashchange',()=>show(parseInt(location.hash.slice(1),10)-1||0))
+const show0=show;show=n=>{show0(n);fit()};if(document.fonts)document.fonts.ready.then(fit)
+addEventListener('resize',fit);phone.addEventListener?.('change',fit);turned.addEventListener?.('change',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));window.visualViewport?.addEventListener('resize',fit);fit();show(parseInt(location.hash.slice(1),10)-1||0)
+let t0=null;vp.addEventListener('touchstart',e=>{t0=turned.matches&&e.touches.length===1?{x:e.touches[0].clientX,s:vp.scrollTop}:null},{passive:true});vp.addEventListener('touchmove',e=>{if(t0&&e.touches.length===1)vp.scrollTop=t0.s+e.touches[0].clientX-t0.x},{passive:true})
+let sw=null;addEventListener('touchstart',e=>{sw=e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null},{passive:true});addEventListener('touchend',e=>{if(!sw)return;const t=e.changedTouches[0],X=t.clientX-sw.x,Y=t.clientY-sw.y,T=matchMedia('(orientation:portrait) and (max-width:500px)').matches,dx=T?Y:X,dy=T?-X:Y;sw=null;if(Math.abs(dx)>50&&Math.abs(dx)>1.5*Math.abs(dy))document.getElementById(dx<0?'next':'prev')?.click()},{passive:true})
+</script>
+</body></html>
