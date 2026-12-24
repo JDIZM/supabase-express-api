@@ -194,6 +194,6 @@ try {
   logger.info('✅ Development setup completed successfully')
   process.exit(0)
 } catch (error) {
-  logger.error({ msg: '❌ Development setup failed', error })
+  logger.error({ err: error }, '❌ Development setup failed')
   process.exit(1)
 }

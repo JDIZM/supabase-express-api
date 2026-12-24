@@ -29,7 +29,7 @@ export const signUpWithSupabase = async (
   if (isSupabaseUnavailable(error)) throw error
 
   if (error || !data?.user) {
-    logger.error({ error }, 'Unable to sign up with Supabase')
+    logger.error({ err: error }, 'Unable to sign up with Supabase')
     return new Error('Unable to sign up', {
       cause: error,
     })
@@ -122,7 +122,7 @@ export const signInWithPassword = asyncHandler(
       if (error) {
         if (isSupabaseUnavailable(error)) throw error
         // Don't expose the original error to the client. This is a security risk.
-        logger.error({ error }, 'Unable to signInWithPassword')
+        logger.warn({ err: error }, 'Unable to signInWithPassword')
         throw HttpErrors.Unauthorized('Unable to sign in')
       }
 
@@ -157,7 +157,7 @@ export const refreshSession = asyncHandler(async (req: Request, res: Response): 
   if (error || !data.session || !data.user) {
     if (isSupabaseUnavailable(error)) throw error
     // The Supabase error names the cause; the client gets one generic reply.
-    logger.warn({ error }, 'Unable to refresh session')
+    logger.warn({ err: error }, 'Unable to refresh session')
     throw HttpErrors.Unauthorized('Unable to refresh session')
   }
 

@@ -40,6 +40,6 @@ try {
   await main()
   process.exit(0)
 } catch (err) {
-  logger.error({ msg: 'Error seeding database', error: err })
+  logger.error({ err }, 'Error seeding database')
   process.exit(1)
 }

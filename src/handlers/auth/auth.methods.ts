@@ -24,7 +24,7 @@ export const verifyToken = async (
     if (isSupabaseUnavailable(error)) throw error
 
     if (error || !data) {
-      logger.warn({ error }, 'Token verification failed via getClaims()')
+      logger.warn({ err: error }, 'Token verification failed via getClaims()')
       return null
     }
 
