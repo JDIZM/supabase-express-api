@@ -107,7 +107,7 @@ ol.steps.one{grid-template-columns:1fr}
 <div id="vp"><div id="stage">
 <section class="slide dark on" style="justify-content:center">
 <svg class="mark" viewBox="0 0 128 128" role="img" aria-label="Logo: a layered shield between two brackets"><rect width="128" height="128" rx="24" fill="#fafafa"/><path d="M32 24H16v80h16M96 24h16v80H96" fill="none" stroke="#1a1a1d" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><clipPath id="cover-shield"><path d="M36 32 64 22l28 10v32c0 21-12 34-28 43-16-9-28-22-28-43z"/></clipPath><g clip-path="url(#cover-shield)"><path d="M32 20h64v30H32z" fill="#ffc832"/><path d="M32 55h64v21H32z" fill="#e85b46"/><path d="M32 81h64v30H32z" fill="#1a1a1d"/></g></svg>
-<div class="kicker"><svg class="i"><use href="#shield"/></svg>Template explainer · 24 December 2026</div>
+<div class="kicker"><svg class="i"><use href="#shield"/></svg>Template explainer</div>
 <h1>A multi-tenant API template with the <em>checks already in place</em></h1>
 <p class="take">supabase-express-api is a Node, Express and TypeScript API. Supabase signs people in. Postgres holds the data. Multi-tenant means that one app serves many separate workspaces.</p>
 <p class="take">Describes v4</p>
@@ -200,7 +200,7 @@ ol.steps.one{grid-template-columns:1fr}
 <p class="take">A check that fails ends the request. The reply is JSON with a code, an error name and a message.</p>
 <div class="body stack"><div class="chain" style="--n:6">
 <div class="node"><span class="n">1</span><h3>Rate limit</h3><code>rateLimiter</code><p>Too many requests from one address? The reply is 429.</p></div>
-<div class="node"><span class="n">2</span><h3>Sign-in</h3><code>isAuthenticated</code><p>Is the Supabase token valid? If not, 401.</p></div>
+<div class="node"><span class="n">2</span><h3>Sign-in</h3><code>isAuthenticated</code><p>Is the Supabase token valid? If not, 401. If Supabase is down, 503.</p></div>
 <div class="node"><span class="n">3</span><h3>Status</h3><code>checkAccountStatus</code><p>Is the account active? A suspended account gets 403.</p></div>
 <div class="node"><span class="n">4</span><h3>Permission</h3><code>isAuthorized</code><p>Does the role allow this route in this workspace? If not, 403.</p></div>
 <div class="node"><span class="n">5</span><h3>Input</h3><code>validateRequest</code><p>Are the body, path and query correct? If not, 400.</p></div>
@@ -282,7 +282,7 @@ pnpm seed
 <span class="c"># 7  start the API</span>
 pnpm dev</pre></div></div>
 <div class="col"><ul class="il ok">
-<li><svg class="i"><use href="#arrow"/></svg><span><b>In step 3,</b> set <code>POSTGRES_HOST=localhost</code> and the three <code>SUPABASE_</code> values of your project.</span></li>
+<li><svg class="i"><use href="#arrow"/></svg><span><b>In step 3,</b> set the three <code>SUPABASE_</code> values of your project.</span></li>
 <li><svg class="i"><use href="#arrow"/></svg><span><b>Then open</b> <code>http://localhost:4000/docs</code> to read and try the routes.</span></li>
 <li><svg class="i"><use href="#alert"/></svg><span><b>If <code>pnpm migrate</code> fails</b> with exit code 1, run it again.</span></li>
 <li><svg class="i"><use href="#alert"/></svg><span><b>Sample accounts cannot sign in.</b> They exist only in your database. Create one with <code>POST /signup</code>. Confirm the email first if Supabase asks for it.</span></li>
@@ -330,10 +330,9 @@ pnpm dev</pre></div></div>
 <tr><td><a href="https://github.com/JDIZM/supabase-express-api/blob/main/docs/deployment.md">docs/deployment.md</a></td><td>Docker, production settings, CI and releases</td></tr>
 <tr><td><a href="https://github.com/JDIZM/supabase-express-api/blob/main/docs/upgrading.md">docs/upgrading.md</a></td><td>Breaking changes in each major version</td></tr>
 <tr><td><a href="https://github.com/JDIZM/supabase-express-api/blob/main/docs/debugging.md">docs/debugging.md</a></td><td>Debugger, logs and tokens</td></tr>
-<tr><td><a href="https://github.com/JDIZM/supabase-express-api/blob/main/docs/OPENAPI_BEST_PRACTICES.md">docs/OPENAPI_BEST_PRACTICES.md</a></td><td>How to write the API schemas</td></tr>
 <tr><td><a href="https://github.com/JDIZM/supabase-express-api/blob/main/AGENTS.md">AGENTS.md</a></td><td>Code rules for contributors and coding agents</td></tr>
 </table></div>
-<div class="foot"><span>Source: docs/README.md, README.md</span></div>
+<div class="foot"><span>Source: README.md, docs/</span></div>
 </section>
 
 </div></div>

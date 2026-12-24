@@ -118,7 +118,7 @@
   <text class="s" x="648" y="842">Pino writes a log line for</text>
   <text class="s" x="648" y="864">each request and redacts</text>
   <text class="s" x="648" y="886">passwords and tokens.</text>
-  <text class="s" x="648" y="914">Sentry is optional (5xx errors)</text>
+  <text class="s" x="648" y="914">Sentry is optional (server errors)</text>
   <path class="line" d="M588 744H610V810H629"/>
 
   <text class="s" x="32" y="1026">Boxes 1 to 5 are the checks, in the order the code runs them. Checks 3 and 4 also read Postgres.</text>
