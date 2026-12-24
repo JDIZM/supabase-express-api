@@ -43,17 +43,16 @@ th{text-align:left;font-size:15px;font-weight:800;letter-spacing:.09em;text-tran
 td{padding:13px 16px 13px 0;border-bottom:1px solid var(--line);vertical-align:top}
 td:first-child{font-weight:700;white-space:nowrap}
 td .i{width:24px;height:24px;vertical-align:-5px;margin-right:6px}
-.y{font-weight:700}.y .i{color:var(--ink)}
 .n{color:var(--coral-d);font-weight:700}.n .i{color:var(--coral)}
-.p{color:var(--muted)}
 .win{background:var(--code);border-radius:14px;box-shadow:0 18px 40px -12px rgba(0,0,0,.45);overflow:hidden}
 .win .bar{display:flex;gap:8px;align-items:center;padding:14px 18px}
 .win .bar i{width:13px;height:13px;border-radius:50%;background:#ff5f56}.win .bar i:nth-child(2){background:#ffbd2e}.win .bar i:nth-child(3){background:#27c93f}
 .win .bar span{margin-left:10px;font:600 14px "JetBrains Mono",ui-monospace,Menlo,monospace;color:#7f7f8a}
+.win .c{color:#a3a3ab}
 .win pre{margin:0;padding:4px 24px 24px;font:500 18px/1.6 "JetBrains Mono","Fira Code",ui-monospace,Menlo,monospace;color:#e3e3e5;white-space:pre}
 .foot{position:absolute;left:84px;right:300px;bottom:24px;display:flex;gap:24px;font-size:15px;color:var(--muted)}
-.dark .foot{color:#7f7f8a}
-.nav{position:fixed;right:22px;bottom:16px;display:flex;align-items:center;gap:10px;color:#a3a3ab;font-size:14px;background:rgba(14,14,15,.75);border-radius:999px;padding:3px 8px}
+.dark .foot{color:#a3a3ab}
+.nav{position:fixed;right:22px;bottom:16px;display:flex;align-items:center;gap:10px;color:#e3e3e5;font-size:14px;background:rgba(14,14,15,.75);border-radius:999px;padding:3px 8px}
 .nav button{width:34px;height:34px;border-radius:50%;border:1.5px solid #7f7f8a;background:transparent;color:#e3e3e5;font-size:15px;cursor:pointer}
 .nav button:disabled{opacity:.3}
 .prog{position:fixed;left:0;bottom:0;height:4px;background:var(--coral);transition:width .2s}
@@ -83,7 +82,6 @@ td small{display:block;font-size:16px;color:var(--muted);font-weight:500}
 .turn[hidden]{display:none!important}
 @media print{.turn{display:none!important}}
 table.tight{font-size:19px}table.tight td{padding:9px 14px 9px 0}
-td.w{white-space:normal}
 td code,td:first-child code{background:none;padding:0}
 ol.steps.one{grid-template-columns:1fr}
 .win.cmds pre{font-size:17px;line-height:1.55}
@@ -111,7 +109,7 @@ ol.steps.one{grid-template-columns:1fr}
 <h1>A multi-tenant API template with the <em>checks already in place</em></h1>
 <p class="take">supabase-express-api is a Node, Express and TypeScript API. Supabase signs people in. Postgres holds the data. Multi-tenant means that one app serves many separate workspaces.</p>
 <p class="take">Describes v4</p>
-<div class="foot"><span>Source: README.md, package.json (version 4.0.0)</span></div>
+<div class="foot"><span>Source: README.md, package.json</span></div>
 </section>
 
 <section class="slide">
@@ -141,7 +139,7 @@ ol.steps.one{grid-template-columns:1fr}
 <div><b>26</b><span>routes in the OpenAPI document (the machine-readable list of routes)</span></div>
 <div><b>400+</b><span>test cases when you run <code>pnpm test</code></span></div>
 <div><b>6</b><span>database tables</span></div>
-<div><b>5</b><span>checks before the handler of a signed-in route. The input check runs where there is input</span></div>
+<div><b>5</b><span>checks before the handler of a signed-in route. The input check runs on routes that use it</span></div>
 </div>
 <ul class="il">
 <li><svg class="i"><use href="#check"/></svg><span><b>Real database in tests.</b> Most tests run the real app on a real Postgres, with a stand-in for Supabase.</span></li>

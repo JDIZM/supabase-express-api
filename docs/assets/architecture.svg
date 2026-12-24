@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 1044" width="960" height="1044" role="img" aria-labelledby="t d" font-family="Poppins, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" fill="#1a1a1d">
   <title id="t">How a request moves through supabase-express-api</title>
-  <desc id="d">A client sends a request. Every request gets security headers, a log line, body parsing and a CORS check. Then the rate limit, the token check (isAuthenticated), the account status check, the permission check (isAuthorized) and the input check (validateRequest) run, in that order, before the handler. The handler and the checks read Postgres through Drizzle ORM. Supabase Auth checks tokens and runs sign-up, login, refresh and account invitations. Replies are JSON. The app does not start if a route misses a required check.</desc>
+  <desc id="d">A client sends a request. Every request gets security headers, a log line, a CORS check and body parsing. Then the rate limit, the token check (isAuthenticated), the account status check, the permission check (isAuthorized) and the input check (validateRequest) run, in that order, before the handler. The handler and the checks read Postgres through Drizzle ORM. Supabase Auth checks tokens and runs sign-up, login, refresh and account invitations. Replies are JSON. The app does not start if a route skips the permission check, a signed-in route skips the account check, or input is checked before permission.</desc>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#1a1a1d"/></marker>
   </defs>
@@ -22,7 +22,7 @@
 
   <rect class="box" x="32" y="112" width="540" height="66" rx="12"/>
   <text class="h" x="96" y="140">Every request</text>
-  <text class="s" x="96" y="162">Security headers, request log, body parsing, CORS</text>
+  <text class="s" x="96" y="162">Security headers, request log, CORS, body parsing</text>
   <text class="m" x="556" y="140" text-anchor="end">src/app.ts</text>
 
   <rect class="box" x="32" y="206" width="540" height="66" rx="12"/>
@@ -91,7 +91,7 @@
   <text class="m" x="648" y="187">{ code, data, message }</text>
   <text class="s" x="648" y="213">A refusal or an error:</text>
   <text class="m" x="648" y="233">{ code, error, message }</text>
-  <text class="s" x="648" y="257">errorHandler builds the errors</text>
+  <text class="s" x="648" y="257">errorHandler builds most errors</text>
   <path class="line" d="M588 150H629"/>
   <path class="line" d="M783 112V51H573"/>
   <text class="l" x="678" y="42" text-anchor="middle">reply</text>
@@ -105,13 +105,14 @@
   <path class="line" d="M572 333H629"/>
   <path class="line" d="M572 709H610V400H629"/>
 
-  <rect x="630" y="468" width="306" height="172" rx="12" fill="#fdeae7"/>
+  <rect x="630" y="468" width="306" height="194" rx="12" fill="#fdeae7"/>
   <text class="h" x="648" y="498">At startup</text>
-  <text font-size="14.5" x="648" y="524">The app does not start if</text>
-  <text font-size="14.5" x="648" y="546">a route skips a permission</text>
-  <text font-size="14.5" x="648" y="568">or account check, or checks</text>
-  <text font-size="14.5" x="648" y="590">input before permission.</text>
-  <text font-size="14.5" x="648" y="618">/health and the docs are exempt</text>
+  <text font-size="14.5" x="648" y="524">The app does not start if a</text>
+  <text font-size="14.5" x="648" y="546">route skips the permission</text>
+  <text font-size="14.5" x="648" y="568">check, a signed-in route skips</text>
+  <text font-size="14.5" x="648" y="590">the account check, or input is</text>
+  <text font-size="14.5" x="648" y="612">checked before permission.</text>
+  <text font-size="14.5" x="648" y="640">/health and the docs are exempt</text>
 
   <rect class="box" x="630" y="786" width="306" height="150" rx="12"/>
   <text class="h" x="648" y="816">Logs and errors</text>
