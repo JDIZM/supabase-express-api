@@ -81,7 +81,11 @@ export const getAuditLogs = asyncHandler(async (req: Request, res: Response): Pr
   const { rows, pagination } = await paginate(
     query,
     (limit, offset) =>
-      baseQuery.where(where).orderBy(desc(auditLogs.createdAt)).limit(limit).offset(offset),
+      baseQuery
+        .where(where)
+        .orderBy(desc(auditLogs.createdAt), auditLogs.uuid)
+        .limit(limit)
+        .offset(offset),
     db.$count(auditLogs, where)
   )
 

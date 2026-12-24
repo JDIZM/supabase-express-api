@@ -80,7 +80,7 @@ export const listAllAccounts = asyncHandler(async (req: Request, res: Response):
           createdAt: accounts.createdAt,
         })
         .from(accounts)
-        .orderBy(accounts.createdAt)
+        .orderBy(accounts.createdAt, accounts.uuid)
         .limit(limit)
         .offset(offset),
     db.$count(accounts)
@@ -337,7 +337,7 @@ export const listAllWorkspaces = asyncHandler(
           })
           .from(workspaces)
           .innerJoin(accounts, eq(workspaces.accountId, accounts.uuid))
-          .orderBy(workspaces.createdAt)
+          .orderBy(workspaces.createdAt, workspaces.uuid)
           .limit(limit)
           .offset(offset),
       db.$count(workspaces)
