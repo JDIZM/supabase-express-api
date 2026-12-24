@@ -27,8 +27,9 @@ export const signUpWithSupabase = async (
   })
 
   if (error || !data?.user) {
-    // The email limit is answered like a registered email (signUp below), so only a warning.
-    const level = error?.code === 'over_email_send_rate_limit' ? 'warn' : 'error'
+    // Supabase unavailable or over a limit is only a warning on this line: the request logger still
+    // writes the error line for the 503.
+    const level = isSupabaseUnavailable(error) ? 'warn' : 'error'
     logger[level]({ err: error }, 'Unable to sign up with Supabase')
     return new Error('Unable to sign up', {
       cause: error,

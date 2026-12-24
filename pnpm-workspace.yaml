@@ -7,6 +7,7 @@ allowBuilds:
   esbuild: true
   "@scarf/scarf": false
   "@sentry/node-cpu-profiler": false
-# drizzle-kit loads its config through @esbuild-kit, which pins esbuild 0.18 (a dev-server advisory).
+# drizzle-kit still lists @esbuild-kit/esm-loader but loads its config with tsx. The package is
+# deprecated and pins esbuild 0.18 (a dev-server advisory), so it is left out.
 overrides:
-  "@esbuild-kit/core-utils>esbuild": "^0.25.0"
+  "drizzle-kit>@esbuild-kit/esm-loader": "-"

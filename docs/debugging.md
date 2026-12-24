@@ -12,7 +12,7 @@ To start the API with the debugger:
 
 To attach to an API that already runs:
 
-1. Start it with the inspector. You can also run the task "pnpm: dev with debugging".
+1. Start it with the inspector.
 
    ```bash
    pnpm tsx --inspect src/server.ts

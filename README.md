@@ -37,7 +37,6 @@ You need:
    ```
 
 3. Edit `.env`:
-   - Set `POSTGRES_HOST=localhost`. The example value, `db`, works only inside Docker Compose.
    - Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` to the values of your Supabase project.
 
 4. Start Postgres.
@@ -210,7 +209,6 @@ If the database from the quick start already runs on port 5432, skip the first c
 - [Deployment](docs/deployment.md): Docker, CI, migrations and releases
 - [Debugging](docs/debugging.md): debugger, logs and tokens
 - [Upgrading](docs/upgrading.md): breaking changes in each major version
-- [OpenAPI best practices](docs/OPENAPI_BEST_PRACTICES.md): how to write the API schemas
 - [AGENTS.md](AGENTS.md): code rules for contributors and coding agents
 
 ## License

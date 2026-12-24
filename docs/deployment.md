@@ -75,17 +75,14 @@ If you use [Supabase branching](https://supabase.com/docs/guides/platform/branch
 
 ## CI
 
-One workflow, [`.github/workflows/main.yml`](../.github/workflows/main.yml), runs on pull requests, on pushes to `main` and when you publish a release. A pre-release does not start it.
+One workflow, [`.github/workflows/main.yml`](../.github/workflows/main.yml), runs on pull requests and on pushes to `main`.
 
-| Job | What it does |
-| --- | --- |
-| `test-and-build` | Runs lint, the format check, the type check, the build and the tests, on Node 22 and 24 |
-| `verify-migrations` | Applies every migration to a new, empty Postgres. Then it fails if a table has no row-level security |
+Its one job, `test-and-build`, runs on Node 22 and 24. It runs lint, the format check, the type check, the build and the tests. Then it applies every migration to an empty Postgres database and fails if a table has no row-level security.
 
-`verify-migrations` finds a broken migration before it reaches a real database. Neither job needs secrets, so both work on forks.
+This finds a broken migration before it reaches a real database. The job needs no secrets, so it works on forks.
 
 ## Releases
 
 1. Set the new version in `package.json`. The OpenAPI document shows this version.
 2. If the release has breaking changes, add them to [Upgrading](upgrading.md).
-3. Publish a GitHub release with a tag such as `v3.0.0`. CI runs again on the release.
+3. Publish a GitHub release with a tag such as `v3.0.0`.

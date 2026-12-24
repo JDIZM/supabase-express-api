@@ -95,6 +95,31 @@ describe.each([
   })
 })
 
+it('given Supabase cannot be reached, when the request answers 503, then the request log line is at error', async () => {
+  const write = vi.spyOn(process.stdout, 'write')
+
+  await request(ctx.app).get('/me').set('Authorization', bearer(SUPABASE_DOWN))
+
+  const lines = write.mock.calls.map(([line]) => String(line))
+  write.mockRestore()
+  const requestLine = lines.find((line) => line.includes('"msg":"request errored"'))
+  expect(JSON.parse(requestLine ?? '{}')).toMatchObject({ level: 50, res: { statusCode: 503 } })
+})
+
+it('given Supabase cannot be reached, when someone signs up, then one error line, not two', async () => {
+  supabaseStub.signUp.mockResolvedValueOnce({
+    data: { user: null, session: null },
+    error: unreachable(),
+  })
+  const write = vi.spyOn(process.stdout, 'write')
+
+  await signUp(`${randomUUID()}@example.com`)
+
+  const lines = write.mock.calls.map(([line]) => String(line))
+  write.mockRestore()
+  expect(lines.filter((line) => line.includes('"level":50'))).toHaveLength(1)
+})
+
 describe('given Supabase has used up its email limit', () => {
   const limit = () => ({ data: { user: null }, error: tooMany('over_email_send_rate_limit') })
 
