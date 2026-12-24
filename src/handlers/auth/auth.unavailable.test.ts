@@ -106,6 +106,20 @@ it('given Supabase cannot be reached, when the request answers 503, then the req
   expect(JSON.parse(requestLine ?? '{}')).toMatchObject({ level: 50, res: { statusCode: 503 } })
 })
 
+it('given Supabase cannot be reached, when someone signs up, then one error line, not two', async () => {
+  supabaseStub.signUp.mockResolvedValueOnce({
+    data: { user: null, session: null },
+    error: unreachable(),
+  })
+  const write = vi.spyOn(process.stdout, 'write')
+
+  await signUp(`${randomUUID()}@example.com`)
+
+  const lines = write.mock.calls.map(([line]) => String(line))
+  write.mockRestore()
+  expect(lines.filter((line) => line.includes('"level":50'))).toHaveLength(1)
+})
+
 describe('given Supabase has used up its email limit', () => {
   const limit = () => ({ data: { user: null }, error: tooMany('over_email_send_rate_limit') })
 

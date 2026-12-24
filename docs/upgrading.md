@@ -1,6 +1,6 @@
 # Upgrading
 
-This page lists the breaking changes in each major version, and changes in a minor version that a client may notice. The [GitHub releases](https://github.com/JDIZM/supabase-express-api/releases) have the full notes.
+This page lists the breaking changes in each major version, changes in a minor version that a client may notice, and changes for people who use this repository as a template. The [GitHub releases](https://github.com/JDIZM/supabase-express-api/releases) have the full notes.
 
 ## v4.1.1
 

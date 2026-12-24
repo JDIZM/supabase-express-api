@@ -5,7 +5,7 @@ RUN corepack enable
 
 WORKDIR /app
 
-# install deps first so we can cache them
+# copy the manifests first so the installs are cached
 # pnpm-workspace.yaml holds the install-script allowlist and the release-age rule
 COPY package*.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
@@ -26,7 +26,7 @@ FROM base AS runner
 WORKDIR /app
 
 # production packages only: the build tools stay in the builder stage
-RUN pnpm install --prod --frozen-lockfile
+RUN pnpm install --prod --frozen-lockfile && rm -rf /root/.cache /root/.local
 
 RUN addgroup --system --gid 1001 express
 RUN adduser --system --uid 1001 express

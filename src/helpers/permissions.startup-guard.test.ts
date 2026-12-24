@@ -288,7 +288,7 @@ describe('assertAllRoutesHavePermissions', () => {
   it('fails loud instead of silently passing when the router stack cannot be found at all', () => {
     // Regression test for the exact failure mode a router-internals rename (eg. Express 4's
     // `app._router.stack` becoming Express 5's `app.router.stack`) would otherwise cause: if the
-    // walk can't find the stack under either known property, treating that as "zero routes, zero
+    // walk can't find the stack, treating that as "zero routes, zero
     // offenders" would let assertAllRoutesHavePermissions pass at startup with the guard
     // effectively disabled. It must throw instead, distinguishably from "no offenders found".
     const appWithNoRouter = {} as Parameters<typeof findRoutesMissingPermissions>[0]
