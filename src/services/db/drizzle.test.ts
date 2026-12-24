@@ -42,6 +42,7 @@ it('given DATABASE_URL and POSTGRES_DB name different databases, when the app qu
   const { rows } = await db.$client.query('select current_database() as name')
 
   expect(rows[0].name).toBe('postgres')
+  expect(db.$client.options.connectionTimeoutMillis).toBe(10_000)
 })
 
 // ssl: true is TLS with the certificate checked. The test Postgres has no TLS, so the connection is
@@ -55,5 +56,6 @@ it('given production and the POSTGRES_* settings, when the app connects, then it
   end = () => db.$client.end()
 
   expect(db.$client.options.ssl).toBe(true)
+  expect(db.$client.options.connectionTimeoutMillis).toBe(10_000)
   await expect(db.$client.query('select 1')).rejects.toThrow(/does not support SSL/)
 })

@@ -7,9 +7,10 @@ import * as schema from '../../schema.ts'
 // A pool, not one shared client: a transaction must hold its own connection. TLS as in
 // drizzle.config.ts: DATABASE_URL sets its own (sslmode); POSTGRES_* uses TLS with certificate
 // checks in production. Elsewhere ssl stays unset, so pg still reads PGSSLMODE.
+// Without connectionTimeoutMillis, a request waits for ever when no connection comes free.
 const pool = new pg.Pool(
   config.databaseUrl
-    ? { connectionString: config.databaseUrl }
+    ? { connectionString: config.databaseUrl, connectionTimeoutMillis: 10_000 }
     : {
         host: config.db_host,
         port: config.db_port,
@@ -17,6 +18,7 @@ const pool = new pg.Pool(
         password: config.db_password,
         database: config.db_name,
         ssl: config.env === 'production' || undefined,
+        connectionTimeoutMillis: 10_000,
       }
 )
 
