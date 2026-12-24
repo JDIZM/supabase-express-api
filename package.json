@@ -1,6 +1,6 @@
 {
   "name": "supabase-express-api",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Multi-tenant Express API with Supabase auth, Drizzle ORM and audit logging",
   "main": "dist/server.mjs",
   "module": "dist/server.mjs",

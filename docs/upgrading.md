@@ -1,6 +1,16 @@
 # Upgrading
 
-This page lists the breaking changes in each major version. The [GitHub releases](https://github.com/JDIZM/supabase-express-api/releases) have the full notes.
+This page lists the breaking changes in each major version, and changes in a minor version that a client may notice. The [GitHub releases](https://github.com/JDIZM/supabase-express-api/releases) have the full notes.
+
+## v4.1.0
+
+See also the [v4.1.0 release notes](https://github.com/JDIZM/supabase-express-api/releases/tag/v4.1.0).
+
+API:
+
+- When the API cannot reach Supabase, or Supabase limits the server's requests, login, refresh, signup, `POST /admin/accounts` and every signed-in route answer 503. Before, most of these answered 401. A client should try again later, and must not sign the person out.
+
+Nothing else needs a change.
 
 ## v4.0.0
 
