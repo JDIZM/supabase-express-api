@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="t">
+  <title id="t">supabase-express-api mark: a layered shield between two brackets</title>
+  <rect width="128" height="128" rx="24" fill="#fafafa"/>
+  <path d="M32 24H16v80h16M96 24h16v80H96" fill="none" stroke="#1a1a1d" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <clipPath id="shield">
+    <path d="M36 32 64 22l28 10v32c0 21-12 34-28 43-16-9-28-22-28-43z"/>
+  </clipPath>
+  <g clip-path="url(#shield)">
+    <path d="M32 20h64v30H32z" fill="#ffc832"/>
+    <path d="M32 55h64v21H32z" fill="#e85b46"/>
+    <path d="M32 81h64v30H32z" fill="#1a1a1d"/>
+  </g>
+</svg>
