@@ -64,8 +64,8 @@
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
-    "@sentry/node": "^11.26.0",
-    "@sentry/profiling-node": "^11.26.0",
+    "@sentry/node": "^11.29.0",
+    "@sentry/profiling-node": "^11.29.0",
     "@supabase/supabase-js": "^2.120.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
