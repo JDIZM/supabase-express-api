@@ -15,6 +15,8 @@ Before the access token expires, send the refresh token to `POST /refresh` as `{
 
 Login, signup and every signed-in route answer 503 for the same reasons. Supabase limits sign-ins and refreshes for each client address, and all of them come from this server's address, so a busy app needs [IP address forwarding](https://supabase.com/docs/guides/auth/rate-limits/ip-forwarding).
 
+Signup has one exception. When Supabase will not send another email yet, it answers "Signup received", so that the reply does not show if an email is registered. A new person then gets no email and must sign up again later. The log has a warning.
+
 Login and refresh do not look at the account status. Every signed-in route does, so a suspended account can get a token but cannot use it.
 
 ### How the API reads a token
@@ -23,6 +25,15 @@ Login and refresh do not look at the account status. Every signed-in route does,
 
 - If your Supabase project signs tokens with an asymmetric key (a private key signs, a public key checks), the API checks the token itself. It gets the public key from Supabase.
 - If your project uses the older shared secret (HS256), Supabase checks each token. This works, but it is slower because each check is a network call.
+
+## What signup and login hide
+
+`POST /signup` answers "Signup received" for a new email and for a registered one. `POST /login` answers the same 401 for a wrong password and for an unknown email. This has limits:
+
+- Email confirmation must be on in Supabase. Without it, anyone can sign up with a password they choose and then log in with it. The login works only if the email was new.
+- If your app uses the publishable key in a browser, anyone can call Supabase's signup directly, without this API. Supabase's reply is different for a new and a registered email. Keep the key on your server if this matters.
+- Login timing is not hidden. A wrong password can take longer for a registered email than for an unknown one. Signup timing is not hidden either.
+- While Supabase cannot send email, or the database is down, a new email gets an error and a registered one does not.
 
 ## Roles
 
@@ -130,3 +141,5 @@ A SuperAdmin reads the log with `GET /admin/audit-logs`. The API only adds rows,
 The logger replaces passwords, tokens, cookies, `Authorization` headers, the database password and the Supabase secret key with `[REDACTED]`. It finds them by field name, so it does not hide a secret inside a text message. The list of names is in [`src/helpers/logger.ts`](../src/helpers/logger.ts).
 
 Error replies do not show internal details. An unexpected error answers a plain 500, and the cause goes to the log and to Sentry.
+
+The error text of a failed query can include the values it was sent, such as a name or an email, and that text goes to the log and to Sentry.

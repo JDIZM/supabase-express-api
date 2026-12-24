@@ -9,6 +9,8 @@ See also the [v4.1.0 release notes](https://github.com/JDIZM/supabase-express-ap
 API:
 
 - When the API cannot reach Supabase, or Supabase limits the server's requests, login, refresh, signup, `POST /admin/accounts` and every signed-in route answer 503. Before, most of these answered 401. A client should try again later, and must not sign the person out.
+- Signup now answers "Signup received" for a registered email, for an email that a leftover account row holds, and when Supabase will not send another email yet. Before, the last two answered an error, which could show which emails are registered.
+- A NUL character in a name or a phone number answers 400.
 
 Nothing else needs a change.
 
