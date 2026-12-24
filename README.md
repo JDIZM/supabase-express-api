@@ -4,6 +4,8 @@
 
 A template for a multi-tenant API: one app that serves many separate workspaces. It uses Node.js, Express and TypeScript. Supabase signs people in, and the data is in Postgres through [Drizzle ORM](https://orm.drizzle.team/).
 
+This project is independent. It is not affiliated with Supabase.
+
 For a short tour, see the slide deck: [PDF](docs/deck/supabase-express-api.pdf), or [HTML](docs/deck/supabase-express-api.html) to open on your machine.
 
 What you get:
@@ -99,7 +101,7 @@ These are the variables you are most likely to set:
 
 ## How a request is checked
 
-![The path of a request: rate limit, token check, account status check, permission check and input check run before the handler, which uses Drizzle ORM and Postgres. Supabase Auth handles sign-in, errors answer as JSON, and startup fails for a route that skips a check.](docs/assets/architecture.svg)
+![The path of a request: rate limit, token check, account status check, permission check and input check run before the handler, which uses Drizzle ORM and Postgres. Supabase Auth handles sign-in, errors answer as JSON, and startup fails for a route that skips the permission or account status check.](docs/assets/architecture.svg)
 
 Each request to a signed-in route goes through these steps, in this order:
 
@@ -197,7 +199,7 @@ This does not cover a handler mounted with `app.use` that sends replies itself, 
 
 ## Testing
 
-The tests need a real Postgres. Each test file creates its own database, applies the migrations and drops the database at the end. Only Supabase is replaced with a stub.
+The tests need a real Postgres. Most tests run the real app on it, with a stand-in for Supabase. Each of those test files creates its own database, applies the migrations and drops the database at the end.
 
 ```bash
 docker run -d --rm --name api-test-pg -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:17-alpine

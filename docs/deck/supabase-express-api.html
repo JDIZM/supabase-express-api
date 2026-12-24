@@ -1,4 +1,4 @@
-<!doctype html><html lang="en" data-viz="jd deck" data-audience="share"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="viz-sources" content="../../README.md"><meta name="viz-checked" content="2026-12-24"><meta name="viz-created" content="2026-12-24"><meta name="icons" content="Lucide (lucide.dev), ISC licence, copyright (c) Lucide Contributors"><title>supabase-express-api: explainer</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="icons" content="Lucide (lucide.dev), ISC licence, copyright (c) Lucide Contributors"><title>supabase-express-api: explainer</title>
 <style>
 :root{--ink:#1a1a1d;--paper:#fafafa;--muted:#64748b;--line:#e3e3e5;--soft:#f6f6f7;--coral:#e85b46;--coral-d:#b23526;--coral-bg:#fdeae7;--yellow:#ffc832;--code:#121214}
 *{box-sizing:border-box}
@@ -8,7 +8,8 @@ html,body{margin:0;height:100%;background:#0e0e0f;color:var(--ink);font-family:P
 .slide{position:absolute;inset:0;background:var(--paper);padding:56px 84px 70px;display:none;flex-direction:column}
 .slide.on{display:flex}
 .slide.dark{background:var(--ink);color:#fff}
-.kicker{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--coral)}
+.kicker{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--coral-d)}
+.dark .kicker{color:var(--coral)}
 .i{width:26px;height:26px;flex:none;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 h1{font-size:76px;line-height:1.04;font-weight:800;letter-spacing:-.025em;margin:22px 0 20px;max-width:1200px}
 h1 em,h2 em{font-style:normal;background:linear-gradient(transparent 62%,var(--yellow) 62%)}
@@ -45,36 +46,24 @@ td .i{width:24px;height:24px;vertical-align:-5px;margin-right:6px}
 .y{font-weight:700}.y .i{color:var(--ink)}
 .n{color:var(--coral-d);font-weight:700}.n .i{color:var(--coral)}
 .p{color:var(--muted)}
-.tag{display:inline-block;font-size:15px;font-weight:700;border-radius:999px;padding:2px 12px;background:var(--ink);color:#fff;vertical-align:2px;margin-left:6px}
-.tag.c{background:var(--coral-bg);color:var(--coral-d)}.tag.y2{background:var(--yellow);color:var(--ink)}
 .win{background:var(--code);border-radius:14px;box-shadow:0 18px 40px -12px rgba(0,0,0,.45);overflow:hidden}
 .win .bar{display:flex;gap:8px;align-items:center;padding:14px 18px}
 .win .bar i{width:13px;height:13px;border-radius:50%;background:#ff5f56}.win .bar i:nth-child(2){background:#ffbd2e}.win .bar i:nth-child(3){background:#27c93f}
 .win .bar span{margin-left:10px;font:600 14px "JetBrains Mono",ui-monospace,Menlo,monospace;color:#7f7f8a}
 .win pre{margin:0;padding:4px 24px 24px;font:500 18px/1.6 "JetBrains Mono","Fira Code",ui-monospace,Menlo,monospace;color:#e3e3e5;white-space:pre}
-.win .t{color:#f08979}.win .a{color:#ffd35c}.win .s{color:#9ad1a8}.win .c{color:#7f7f8a}
-.win .nu{color:#c9b3ff}.win .fn{color:#8ec9ff}
-.win pre .ad,.win pre .rm{display:inline-block;width:calc(100% + 48px);margin:0 -24px;padding:0 24px}
-.win pre .ad{background:#1d3a2b}.win pre .rm{background:#4a2020}
-.win pre .ad::before{content:"+ ";color:#9ad1a8}.win pre .rm::before{content:"- ";color:#f08979}
-.win pre .ad .c,.win pre .rm .c{color:#a9a9b3}
-.cap{font-size:17px;line-height:1.4;color:var(--muted);margin-top:12px}
 .foot{position:absolute;left:84px;right:300px;bottom:24px;display:flex;gap:24px;font-size:15px;color:var(--muted)}
 .dark .foot{color:#7f7f8a}
-.nav{position:fixed;right:22px;bottom:16px;display:flex;align-items:center;gap:10px;color:#a3a3ab;font-size:14px}
+.nav{position:fixed;right:22px;bottom:16px;display:flex;align-items:center;gap:10px;color:#a3a3ab;font-size:14px;background:rgba(14,14,15,.75);border-radius:999px;padding:3px 8px}
 .nav button{width:34px;height:34px;border-radius:50%;border:1.5px solid #7f7f8a;background:transparent;color:#e3e3e5;font-size:15px;cursor:pointer}
 .nav button:disabled{opacity:.3}
 .prog{position:fixed;left:0;bottom:0;height:4px;background:var(--coral);transition:width .2s}
 @page{size:1600px 900px;margin:0}
 @media print{*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}html,body{overflow:visible;background:#fff;height:auto}#vp{position:static!important;overflow:visible!important;height:auto!important}#stage{position:static!important;transform:none!important;width:auto!important;height:auto!important;left:auto!important;top:auto!important;margin:0}.slide{display:flex!important;position:relative;width:1600px;height:900px;box-sizing:border-box;overflow:hidden;break-after:page;page-break-after:always;break-inside:avoid}.slide:last-of-type{break-after:auto;page-break-after:auto}.nav,.prog{display:none!important}.win{box-shadow:none}}
 h2+.body{margin-top:26px}
-ol.secs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:14px 56px;counter-reset:s;width:100%}
+ol.secs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:14px 56px;counter-reset:s 2;width:100%}
 ol.secs li{display:flex;gap:16px;align-items:flex-start;font-size:22px;line-height:1.35;counter-increment:s;border-top:1px solid var(--line);padding-top:12px}
 ol.secs li::before{content:counter(s);flex:none;width:40px;height:40px;border-radius:50%;background:var(--ink);color:#fff;font-weight:800;font-size:19px;display:grid;place-items:center}
 ol.secs small{display:block;font-size:17px;color:var(--muted)}ol.secs b{font-weight:800}
-.stamp{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:16px;color:var(--muted);margin-top:6px}
-.stamp code{font-size:15px}.dark .stamp{color:#a3a3ab}.dark .stamp code{background:#2a2a2e;color:#e3e3e5}
-.tag.cur{background:var(--ink);color:#fff}.tag.int{background:var(--yellow);color:var(--ink)}.dark .tag.cur{background:#fff;color:var(--ink)}
 td small{display:block;font-size:16px;color:var(--muted);font-weight:500}
 .chain,.spans{display:grid;grid-template-columns:repeat(var(--n,5),1fr);gap:36px}
 .chain{margin-top:22px}
@@ -88,7 +77,7 @@ td small{display:block;font-size:16px;color:var(--muted);font-weight:500}
 .node:not(:last-child)::after{content:"";position:absolute;right:-31px;top:50%;margin-top:-12px;border:12px solid transparent;border-left:18px solid var(--ink);border-right:0}
 .spans{margin-top:18px}.spans div{border-top:3px solid var(--ink);padding-top:10px;font-size:20px;line-height:1.35}.spans b{display:block}
 .see,.note{display:flex;gap:12px;align-items:flex-start;font-size:21px;line-height:1.42}.see .i{color:var(--ink)}.note .i{color:var(--coral)}
-@media (orientation:landscape) and (max-height:500px),(orientation:portrait) and (max-width:500px){#stage{--nav:300px}.slide{padding:26px 44px 48px}.foot{left:44px;right:var(--nav);bottom:12px}.foot>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.aud{top:10px;right:14px}.nav{right:6px;bottom:6px;gap:6px;font-size:12px;background:rgba(14,14,15,.75);border-radius:999px;padding:3px 8px}.nav button{width:30px;height:30px}.prog{height:3px}}
+@media (orientation:landscape) and (max-height:500px),(orientation:portrait) and (max-width:500px){#stage{--nav:300px}.slide{padding:26px 44px 48px}.foot{left:44px;right:var(--nav);bottom:12px}.foot>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.nav{right:6px;bottom:6px;gap:6px;font-size:12px}.nav button{width:30px;height:30px}.prog{height:3px}}
 .turn{display:none}
 @media (orientation:portrait) and (max-width:500px){#vp{inset:auto;left:50%;top:50%;width:100vh;width:100dvh;height:100vw;height:100dvw;transform:translate(-50%,-50%) rotate(90deg)}.nav{right:calc(100% - 6px);width:max-content;transform-origin:100% 100%;transform:rotate(90deg)}.prog{--p:0;left:0;top:0;bottom:auto;width:calc(100dvh*var(--p,0))!important;transform-origin:0 0;transform:rotate(90deg) translateY(-100%)}.turn{display:flex;position:fixed;left:12px;right:12px;top:12px;z-index:9;align-items:center;gap:10px;background:var(--yellow);color:var(--ink);border-radius:12px;padding:10px 14px;font-size:14px;font-weight:600}.turn button{margin-left:auto;border:0;background:none;color:var(--ink);font-size:22px;line-height:1;cursor:pointer}}
 .turn[hidden]{display:none!important}
@@ -106,7 +95,6 @@ ol.steps.one{grid-template-columns:1fr}
 <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></symbol>
 <symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
 <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
-<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
 <symbol id="branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
 <symbol id="alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/></symbol>
 <symbol id="screen" viewBox="0 0 24 24"><path d="M2 3h20M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3M7 21l5-5 5 5"/></symbol>
@@ -122,7 +110,7 @@ ol.steps.one{grid-template-columns:1fr}
 <div class="kicker"><svg class="i"><use href="#shield"/></svg>Template explainer · 24 December 2026</div>
 <h1>A multi-tenant API template with the <em>checks already in place</em></h1>
 <p class="take">supabase-express-api is a Node, Express and TypeScript API. Supabase signs people in. Postgres holds the data. Multi-tenant means that one app serves many separate workspaces.</p>
-<div class="stamp">Checked against <code>supabase-express-api bc157a7</code> · 24 December 2026 · <span class="tag cur">current</span></div>
+<p class="take">Describes v4</p>
 <div class="foot"><span>Source: README.md, package.json (version 4.0.0)</span></div>
 </section>
 
@@ -131,36 +119,36 @@ ol.steps.one{grid-template-columns:1fr}
 <h2>Nine short answers, <em>one slide each</em></h2>
 <p class="take">Read down the left column, then the right.</p>
 <div class="body"><ol class="secs" style="grid-template-rows:repeat(5,auto);grid-auto-flow:column">
-<li><span><b>At a glance</b><small>The size of the template · slide 3</small></span></li>
-<li><span><b>What you get</b><small>The features that exist · slide 4</small></span></li>
-<li><span><b>The stack</b><small>Each part and where it is · slide 5</small></span></li>
-<li><span><b>The request path</b><small>The checks, in order · slide 6</small></span></li>
-<li><span><b>Workspaces and roles</b><small>Tables and who can do what · slide 7</small></span></li>
-<li><span><b>Security</b><small>What is on by default · slide 8</small></span></li>
-<li><span><b>Run it locally</b><small>Commands from clone to start · slide 9</small></span></li>
-<li><span><b>Deploy and upgrade</b><small>Your steps, and version 4 · slide 10</small></span></li>
-<li><span><b>Read next</b><small>The pages with the detail · slide 11</small></span></li>
+<li><span><b>At a glance</b><small>The size of the template</small></span></li>
+<li><span><b>What you get</b><small>The features that exist</small></span></li>
+<li><span><b>The stack</b><small>Each part and where it is</small></span></li>
+<li><span><b>The request path</b><small>The checks, in order</small></span></li>
+<li><span><b>Workspaces and roles</b><small>Tables and who can do what</small></span></li>
+<li><span><b>Security</b><small>What is on by default</small></span></li>
+<li><span><b>Run it locally</b><small>Commands from clone to start</small></span></li>
+<li><span><b>Deploy and upgrade</b><small>Your steps, and version 4</small></span></li>
+<li><span><b>Read next</b><small>The pages with the detail</small></span></li>
 </ol></div>
 <div class="foot"><span>Source: the slides of this deck</span></div>
 </section>
 
 <section class="slide">
 <div class="kicker"><svg class="i"><use href="#folder"/></svg>3 · At a glance</div>
-<h2>Small enough to read, <em>with tests from the start</em></h2>
-<p class="take">Counted in the source code at commit bc157a7.</p>
+<h2>The template <em>in numbers</em></h2>
+<p class="take">Counted in version 4.</p>
 <div class="body stack">
 <div class="nums" style="width:100%">
 <div><b>26</b><span>routes in the OpenAPI document (the machine-readable list of routes)</span></div>
-<div><b>316</b><span>tests written in the source. A test that runs over a table of cases counts once</span></div>
+<div><b>400+</b><span>test cases when you run <code>pnpm test</code></span></div>
 <div><b>6</b><span>database tables</span></div>
 <div><b>5</b><span>checks before the handler of a signed-in route. The input check runs where there is input</span></div>
 </div>
 <ul class="il">
-<li><svg class="i"><use href="#check"/></svg><span><b>Real database in tests.</b> The tests run the real app on a real Postgres. Only Supabase is replaced with a stand-in.</span></li>
+<li><svg class="i"><use href="#check"/></svg><span><b>Real database in tests.</b> Most tests run the real app on a real Postgres, with a stand-in for Supabase.</span></li>
 <li><svg class="i"><use href="#check"/></svg><span><b>Open source.</b> MIT licence. Use it as the start of your own API.</span></li>
 </ul>
 </div>
-<div class="foot"><span>Counted from src/docs/openapi.ts (registerPath, with GET /health), *.test.ts (it and it.each), src/schema.ts (pgTable)</span></div>
+<div class="foot"><span>Counted from src/docs/openapi.ts (registerPath, with GET /health), the pnpm test report, src/schema.ts (pgTable)</span></div>
 </section>
 
 <section class="slide">
@@ -200,7 +188,7 @@ ol.steps.one{grid-template-columns:1fr}
 <tr><td>Pino</td><td>Writes logs as JSON</td><td><code>src/helpers/logger.ts</code></td></tr>
 <tr><td>Helmet, CORS</td><td>Security headers, and which websites may call the API</td><td><code>src/app.ts</code> <code>src/cors.ts</code></td></tr>
 <tr><td>OpenAPI, Swagger UI</td><td>The route reference at <code>/docs</code></td><td><code>src/docs/</code></td></tr>
-<tr><td>Vitest, supertest</td><td>The tests</td><td><code>src/test-support/</code></td></tr>
+<tr><td>Vitest, supertest</td><td>The tests</td><td><code>src/**/*.test.ts</code></td></tr>
 <tr><td>Sentry (optional)</td><td>Collects error reports</td><td><code>src/services/sentry.ts</code></td></tr>
 </table></div>
 <div class="foot"><span>Source: package.json and the files in the right column</span></div>
@@ -252,8 +240,8 @@ ol.steps.one{grid-template-columns:1fr}
 
 <section class="slide">
 <div class="kicker"><svg class="i"><use href="#shield"/></svg>8 · Security by default</div>
-<h2>The safe choice is <em>the one you start with</em></h2>
-<p class="take">Six protections are in the template before you write a line.</p>
+<h2>Six protections are <em>on by default</em></h2>
+<p class="take">They are in the template before you write a line.</p>
 <div class="body" style="flex:0 0 auto">
 <div class="col"><ul class="il">
 <li><svg class="i"><use href="#lock"/></svg><span><b>A guard at startup.</b> The app does not start if a route misses its permission check or its account status check.</span></li>
@@ -261,7 +249,7 @@ ol.steps.one{grid-template-columns:1fr}
 <li><svg class="i"><use href="#lock"/></svg><span><b>Rate limits.</b> In 15 minutes: 100 requests per address (you can change this), 5 failed logins and 5 sign-ups. Admin routes have their own limit.</span></li>
 </ul></div>
 <div class="col"><ul class="il">
-<li><svg class="i"><use href="#lock"/></svg><span><b>Logs hide secret fields.</b> Passwords, tokens, cookies and keys show as <code>[REDACTED]</code>. It does not find a secret inside free text.</span></li>
+<li><svg class="i"><use href="#lock"/></svg><span><b>Logs hide secret fields.</b> Passwords, tokens, cookies and the Supabase secret key show as <code>[REDACTED]</code>. It does not find a secret inside free text.</span></li>
 <li><svg class="i"><use href="#lock"/></svg><span><b>One account per email.</b> Upper and lower case count as the same email.</span></li>
 <li><svg class="i"><use href="#lock"/></svg><span><b>An audit log.</b> The log row and the change are saved together, or neither is.</span></li>
 </ul></div>
@@ -297,7 +285,7 @@ pnpm dev</pre></div></div>
 <li><svg class="i"><use href="#arrow"/></svg><span><b>In step 3,</b> set <code>POSTGRES_HOST=localhost</code> and the three <code>SUPABASE_</code> values of your project.</span></li>
 <li><svg class="i"><use href="#arrow"/></svg><span><b>Then open</b> <code>http://localhost:4000/docs</code> to read and try the routes.</span></li>
 <li><svg class="i"><use href="#alert"/></svg><span><b>If <code>pnpm migrate</code> fails</b> with exit code 1, run it again.</span></li>
-<li><svg class="i"><use href="#alert"/></svg><span><b>Sample accounts cannot sign in.</b> They exist only in your database. Create one with <code>POST /signup</code>.</span></li>
+<li><svg class="i"><use href="#alert"/></svg><span><b>Sample accounts cannot sign in.</b> They exist only in your database. Create one with <code>POST /signup</code>. Confirm the email first if Supabase asks for it.</span></li>
 </ul></div>
 </div>
 <div class="foot"><span>Source: README.md, Quick start</span></div>
@@ -318,13 +306,14 @@ pnpm dev</pre></div></div>
 <li><svg class="i"><use href="#check"/></svg><span>CI lints, checks types, builds, tests, and applies each migration to an empty database.</span></li>
 <li><svg class="i"><use href="#alert"/></svg><span>Production needs an encrypted database connection, or an explicit <code>sslmode=disable</code>.</span></li>
 </ul></div>
-<div class="col"><h3><svg class="i"><use href="#alert"/></svg>Upgrading from version 3</h3><ul class="il">
+<div class="col"><h3><svg class="i"><use href="#alert"/></svg>Main changes from version 3</h3><ul class="il">
 <li><svg class="i"><use href="#arrow"/></svg><span><b>Set <code>CORS_ORIGINS</code></b> in production. By default no browser origin can call the API.</span></li>
 <li><svg class="i"><use href="#arrow"/></svg><span><b><code>POST /workspaces</code></b> now answers 201.</span></li>
 <li><svg class="i"><use href="#arrow"/></svg><span><b><code>POST /admin/accounts</code></b> now emails an invitation. It needs <code>SUPABASE_SECRET_KEY</code>.</span></li>
 <li><svg class="i"><use href="#arrow"/></svg><span><b>Your signed-in routes</b> need <code>checkAccountStatus</code>, or startup fails.</span></li>
 <li><svg class="i"><use href="#arrow"/></svg><span><b><code>createAuditLog</code></b> now takes the transaction first.</span></li>
-</ul></div>
+</ul>
+<p>Read <a href="https://github.com/JDIZM/supabase-express-api/blob/main/docs/upgrading.md">docs/upgrading.md</a> before you upgrade.</p></div>
 </div>
 <div class="foot"><span>Source: docs/deployment.md, docs/upgrading.md, .github/workflows/main.yml</span></div>
 </section>
@@ -356,19 +345,19 @@ const stage=document.getElementById('stage'),slides=[...document.querySelectorAl
 slides.forEach((s,k)=>{const q=s.querySelector('.kicker'),t=q&&[...q.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());if(t)t.textContent=t.textContent.replace(/^(\s*)(\d{1,2}|\{n\})[a-z]?(?= · )/,'$1'+(k+1))})
 const vp=document.getElementById('vp'),phone=matchMedia('(orientation:landscape) and (max-height:500px),(orientation:portrait) and (max-width:500px)'),turned=matchMedia('(orientation:portrait) and (max-width:500px)');let bumped=[]
 function unbump(){bumped.forEach(([e,v])=>e.style.fontSize=v);bumped=[]}
-function fits(sl,whole){const T=turned.matches,R=e=>{const b=e.getBoundingClientRect();return T?{top:-b.right,bottom:-b.left,left:b.top,right:b.bottom,height:b.width}:b},r=R(sl),f=sl.querySelector('.foot'),lim=f&&f.getClientRects().length?R(f).top:r.bottom,nav=document.querySelector('.nav'),nv=whole&&nav?R(nav):null;for(const e of sl.querySelectorAll('*')){if(e.closest('.foot,.aud,.notes'))continue;if(e.children.length&&![...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))continue;const b=R(e);if(!b.height)continue;let bot=b.bottom,rt=b.right;for(let c=e.parentElement;c&&c!==sl;c=c.parentElement){const o=getComputedStyle(c);if(o.overflowY!=='visible')bot=Math.min(bot,R(c).bottom);if(o.overflowX!=='visible')rt=Math.min(rt,R(c).right)}if(bot>lim+1||rt>r.right+1)return false;if(nv&&rt>nv.left&&bot>nv.top+1&&b.top<nv.bottom)return false}return true}
+function fits(sl,whole){const T=turned.matches,R=e=>{const b=e.getBoundingClientRect();return T?{top:-b.right,bottom:-b.left,left:b.top,right:b.bottom,height:b.width}:b},r=R(sl),f=sl.querySelector('.foot'),lim=f&&f.getClientRects().length?R(f).top:r.bottom,nav=document.querySelector('.nav'),nv=whole&&nav?R(nav):null;for(const e of sl.querySelectorAll('*')){if(e.closest('.foot'))continue;if(e.children.length&&![...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))continue;const b=R(e);if(!b.height)continue;let bot=b.bottom,rt=b.right;for(let c=e.parentElement;c&&c!==sl;c=c.parentElement){const o=getComputedStyle(c);if(o.overflowY!=='visible')bot=Math.min(bot,R(c).bottom);if(o.overflowX!=='visible')rt=Math.min(rt,R(c).right)}if(bot>lim+1||rt>r.right+1)return false;if(nv&&rt>nv.left&&bot>nv.top+1&&b.top<nv.bottom)return false}return true}
 function place(w,h,s,top){unbump();Object.assign(stage.style,{width:w+'px',height:h+'px',left:top?'0':'',top:top?'0':'',transformOrigin:top?'0 0':'',transform:top?'scale('+s+')':'translate(-50%,-50%) scale('+s+')'});const nb=document.querySelector('.nav')?.getBoundingClientRect();stage.style.setProperty('--nav',Math.ceil(((nb?Math.max(nb.width,nb.height):136)+14)/s)+'px')}
 function fit(){unbump();vp.style.overflowY='';vp.scrollTop=0;const sl=document.querySelector('.slide.on');if(!phone.matches||!sl){Object.assign(stage.style,{width:'',height:'',left:'',top:'',transformOrigin:''});stage.style.removeProperty('--nav');const s=Math.min(innerWidth/1600,innerHeight/900);stage.style.transform='translate(-50%,-50%) scale('+s+')';return}
   const W=turned.matches?innerHeight:innerWidth,H=turned.matches?innerWidth:innerHeight
   const txt=[...sl.querySelectorAll('*')].filter(e=>!e.closest('svg')&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())).map(e=>[e,parseFloat(getComputedStyle(e).fontSize)]),floor=(s,F)=>txt.forEach(([e,fs])=>{if(fs*s<F){bumped.push([e,e.style.fontSize]);e.style.fontSize=F/s+'px'}})
   for(const F of[10,9,8])for(let h=640;h<=900;h+=40){const s=H/h;place(Math.round(h*W/H),h,s);floor(s,F);if(fits(sl,1))return}
   const s=W/1600;vp.style.overflowY='auto';for(let h=Math.ceil(H/s);h<4000;h+=40){place(1600,h,s,1);floor(s,10);if(fits(sl))return}}
-function show(n){i=Math.max(0,Math.min(slides.length-1,n));slides.forEach((s,k)=>s.classList.toggle('on',k===i));const m=slides[i].dataset.min;count.innerHTML=(m?'<span class="budget">~'+m+' min</span>':'')+(i+1)+' / '+slides.length;prog.style.width=(i+1)/slides.length*100+'%';prog.style.setProperty('--p',(i+1)/slides.length);prev.disabled=i===0;next.disabled=i===slides.length-1;history.replaceState(null,'','#'+(i+1))}
+function show(n){i=Math.max(0,Math.min(slides.length-1,n));slides.forEach((s,k)=>s.classList.toggle('on',k===i));count.textContent=(i+1)+' / '+slides.length;prog.style.width=(i+1)/slides.length*100+'%';prog.style.setProperty('--p',(i+1)/slides.length);prev.disabled=i===0;next.disabled=i===slides.length-1;history.replaceState(null,'','#'+(i+1))}
 prev.onclick=()=>show(i-1);next.onclick=()=>show(i+1)
-document.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key===' '||e.key==='PageDown')show(i+1);if(e.key==='ArrowLeft'||e.key==='PageUp')show(i-1);if(e.key==='Home')show(0);if(e.key==='End')show(slides.length-1);if(e.key==='n'||e.key==='N')document.body.classList.toggle('shownotes');if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})}})
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key===' '||e.key==='PageDown')show(i+1);if(e.key==='ArrowLeft'||e.key==='PageUp')show(i-1);if(e.key==='Home')show(0);if(e.key==='End')show(slides.length-1);if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})}})
 addEventListener('hashchange',()=>show(parseInt(location.hash.slice(1),10)-1||0))
 const show0=show;show=n=>{show0(n);fit()};if(document.fonts)document.fonts.ready.then(fit)
-addEventListener('resize',fit);phone.addEventListener?.('change',fit);turned.addEventListener?.('change',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));window.visualViewport?.addEventListener('resize',fit);fit();window.gotoSlide=show;show(parseInt(location.hash.slice(1),10)-1||0)
+addEventListener('resize',fit);phone.addEventListener?.('change',fit);turned.addEventListener?.('change',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));window.visualViewport?.addEventListener('resize',fit);fit();show(parseInt(location.hash.slice(1),10)-1||0)
 let t0=null;vp.addEventListener('touchstart',e=>{t0=turned.matches&&e.touches.length===1?{x:e.touches[0].clientX,s:vp.scrollTop}:null},{passive:true});vp.addEventListener('touchmove',e=>{if(t0&&e.touches.length===1)vp.scrollTop=t0.s+e.touches[0].clientX-t0.x},{passive:true})
 let sw=null;addEventListener('touchstart',e=>{sw=e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null},{passive:true});addEventListener('touchend',e=>{if(!sw)return;const t=e.changedTouches[0],X=t.clientX-sw.x,Y=t.clientY-sw.y,T=matchMedia('(orientation:portrait) and (max-width:500px)').matches,dx=T?Y:X,dy=T?-X:Y;sw=null;if(Math.abs(dx)>50&&Math.abs(dx)>1.5*Math.abs(dy))document.getElementById(dx<0?'next':'prev')?.click()},{passive:true})
 </script>

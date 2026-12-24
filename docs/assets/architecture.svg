@@ -52,7 +52,7 @@
   <rect class="box" x="32" y="582" width="540" height="66" rx="12"/>
   <circle cx="64" cy="615" r="16" fill="#e85b46"/><text class="n" x="64" y="621">5</text>
   <text class="h" x="96" y="610">Is the input correct?</text>
-  <text class="s" x="96" y="632">Zod checks the body, path and query, where a route has input</text>
+  <text class="s" x="96" y="632">Zod checks the body, path and query, on routes that use it</text>
   <text class="m" x="556" y="610" text-anchor="end">validateRequest</text>
 
   <rect x="32" y="676" width="540" height="66" rx="12" fill="#ffc832" stroke="#1a1a1d" stroke-width="2"/>
@@ -103,9 +103,9 @@
   <text class="s" x="648" y="392">Creates and invites users for</text>
   <text class="s" x="648" y="414">SuperAdmin account create</text>
   <path class="line" d="M572 333H629"/>
-  <path class="line" d="M572 709H905V433"/>
+  <path class="line" d="M572 709H610V400H629"/>
 
-  <rect x="630" y="468" width="250" height="172" rx="12" fill="#fdeae7"/>
+  <rect x="630" y="468" width="306" height="172" rx="12" fill="#fdeae7"/>
   <text class="h" x="648" y="498">At startup</text>
   <text font-size="14.5" x="648" y="524">The app does not start if</text>
   <text font-size="14.5" x="648" y="546">a route skips a permission</text>
@@ -121,5 +121,5 @@
   <text class="s" x="648" y="914">Sentry is optional (5xx errors)</text>
   <path class="line" d="M588 744H610V810H629"/>
 
-  <text class="s" x="32" y="1026">Boxes 1 to 5 are the checks, in the order the code runs them. A solid line is a call that exists.</text>
+  <text class="s" x="32" y="1026">Boxes 1 to 5 are the checks, in the order the code runs them. Checks 3 and 4 also read Postgres.</text>
 </svg>
