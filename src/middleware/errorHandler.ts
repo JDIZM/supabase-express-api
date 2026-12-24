@@ -35,7 +35,7 @@ export const errorHandler = (
   if (httpError.code >= 500) {
     // pino-http logs this error once, with the request id, when the response ends.
     res.err = err
-    // A 503 is Supabase down or busy, not a fault here: logged at warn (app.ts), not reported.
+    // A 503 is Supabase down or busy, not a fault here: logged, but not reported.
     if (httpError.code !== 503) Sentry.captureException(err)
     res.status(httpError.code).send(httpError.toResponse())
     return
