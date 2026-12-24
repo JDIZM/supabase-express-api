@@ -3,6 +3,7 @@ import { apiResponse } from '@/helpers/response.ts'
 import { paginate } from '@/helpers/pagination.ts'
 import { violatedUniqueConstraint } from '@/helpers/pgErrors.ts'
 import { logger } from '@/helpers/logger.ts'
+import { isSupabaseUnavailable } from '@/helpers/supabaseErrors.ts'
 import { asyncHandler, getSingleParam, requireAccountId } from '@/helpers/request.ts'
 import type {
   AccountCreateSchema,
@@ -15,7 +16,7 @@ import { accounts, workspaceMemberships, workspaces } from '@/schema.ts'
 import { AUDIT_ACTIONS, ENTITY_TYPES, createAuditLog } from '@/services/auditLog.ts'
 import { db } from '@/services/db/drizzle.ts'
 import { getSupabaseAdmin } from '@/services/supabase.ts'
-import { isAuthError, isAuthRetryableFetchError } from '@supabase/supabase-js'
+import { isAuthError } from '@supabase/supabase-js'
 import type { DbTransaction } from '@/types/database.ts'
 import { and, eq, or, sql } from 'drizzle-orm'
 import type { Request, Response } from 'express'
@@ -79,7 +80,7 @@ export const listAllAccounts = asyncHandler(async (req: Request, res: Response):
           createdAt: accounts.createdAt,
         })
         .from(accounts)
-        .orderBy(accounts.createdAt)
+        .orderBy(accounts.createdAt, accounts.uuid)
         .limit(limit)
         .offset(offset),
     db.$count(accounts)
@@ -94,20 +95,11 @@ export const listAllAccounts = asyncHandler(async (req: Request, res: Response):
   res.status(response.code).send(response)
 })
 
-/**
- * Supabase failed. Unreachable (or answering 5xx): 503, sent here, not thrown, because errorHandler
- * reports a thrown 5xx to Sentry. Anything else is a fault: 500, reported.
- */
-function replySupabaseFailure(res: Response, error: unknown): void {
-  if (isAuthRetryableFetchError(error)) {
-    // Logged under `err`, so the message survives (a 500 thrown below is logged by errorHandler).
-    logger.error({ err: error }, 'Unable to invite the user with Supabase')
-    const response = apiResponse.error(HttpErrors.ServiceUnavailable())
-    res.status(response.code).send(response)
-    return
-  }
-  throw new Error('Unable to invite the user with Supabase', { cause: error })
-}
+/** errorHandler answers 503 when Supabase is unavailable. Anything else is a fault: 500, reported. */
+const inviteFailure = (error: unknown): unknown =>
+  isSupabaseUnavailable(error)
+    ? error
+    : new Error('Unable to invite the user with Supabase', { cause: error })
 
 /**
  * POST /admin/accounts
@@ -132,8 +124,7 @@ export const createAccountForUser = asyncHandler(
       if (error?.code === 'email_exists' || error?.code === 'user_already_exists') {
         throw HttpErrors.Conflict('An account with this email already exists')
       }
-      replySupabaseFailure(res, error)
-      return
+      throw inviteFailure(error)
     }
 
     const newUserId = data.user.id
@@ -198,11 +189,7 @@ export const createAccountForUser = asyncHandler(
       if (violated === 'accounts_email_lower_unique') {
         throw HttpErrors.Conflict('An account with this email already exists')
       }
-      if (isAuthError(err)) {
-        replySupabaseFailure(res, err)
-        return
-      }
-      throw err
+      throw isAuthError(err) ? inviteFailure(err) : err
     }
 
     const response = apiResponse.success(
@@ -350,7 +337,7 @@ export const listAllWorkspaces = asyncHandler(
           })
           .from(workspaces)
           .innerJoin(accounts, eq(workspaces.accountId, accounts.uuid))
-          .orderBy(workspaces.createdAt)
+          .orderBy(workspaces.createdAt, workspaces.uuid)
           .limit(limit)
           .offset(offset),
       db.$count(workspaces)

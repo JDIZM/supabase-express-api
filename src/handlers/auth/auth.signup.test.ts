@@ -59,7 +59,7 @@ it("given the user's own accounts row exists, when Supabase also returns a sessi
   expect(supabaseStub.deleteUser).not.toHaveBeenCalled()
 })
 
-it('given another account has this email in another case, when a new Supabase user signs up, then no account is made for them and their Supabase user is deleted', async () => {
+it("given another account has this email in another case, when a new Supabase user signs up, then it replies 'Signup received' so the email is not revealed, makes no account and deletes their Supabase user", async () => {
   await createAccount(ctx.db, { email: 'bob@example.com' })
   const newId = randomUUID()
   supabaseStub.signUp.mockResolvedValueOnce({
@@ -71,7 +71,7 @@ it('given another account has this email in another case, when a new Supabase us
     .post('/signup')
     .send({ email: 'Bob@Example.com', password: 'password123!', fullName: 'Bob' })
 
-  expect(res.status).toBe(500)
+  expect([res.status, res.body.data]).toEqual([200, 'Signup received'])
   expect(await ctx.db.select().from(accounts).where(eq(accounts.uuid, newId))).toHaveLength(0)
   expect(supabaseStub.deleteUser).toHaveBeenCalledExactlyOnceWith(newId)
 })

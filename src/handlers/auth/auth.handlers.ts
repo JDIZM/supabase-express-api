@@ -3,6 +3,7 @@ import { createDbAccount } from '@/handlers/accounts/accounts.methods.ts'
 import { HttpErrors, HttpStatusCode } from '@/helpers/Http.ts'
 import { apiResponse } from '@/helpers/response.ts'
 import { violatedUniqueConstraint } from '@/helpers/pgErrors.ts'
+import { isSupabaseUnavailable } from '@/helpers/supabaseErrors.ts'
 import { logger } from '@/helpers/logger.ts'
 import { asyncHandler } from '@/helpers/request.ts'
 import type {
@@ -11,7 +12,8 @@ import type {
   SignupRequestSchema,
 } from '@/request-schemas.ts'
 import { createAuthClient, getSupabaseAdmin } from '@/services/supabase.ts'
-import { isAuthRetryableFetchError, type Session, type User } from '@supabase/supabase-js'
+import * as Sentry from '@sentry/node'
+import type { Session, User } from '@supabase/supabase-js'
 import type { NextFunction, Request, Response } from 'express'
 import type { z } from 'zod'
 
@@ -25,7 +27,9 @@ export const signUpWithSupabase = async (
   })
 
   if (error || !data?.user) {
-    logger.error({ error }, 'Unable to sign up with Supabase')
+    // The email limit is answered like a registered email (signUp below), so only a warning.
+    const level = error?.code === 'over_email_send_rate_limit' ? 'warn' : 'error'
+    logger[level]({ err: error }, 'Unable to sign up with Supabase')
     return new Error('Unable to sign up', {
       cause: error,
     })
@@ -53,10 +57,21 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
 
   if (signedUp instanceof Error) {
     const code = (signedUp.cause as { code?: string } | undefined)?.code
-    if (code === 'user_already_exists' || code === 'email_exists') {
+    // Supabase sends a registered, confirmed email nothing, so only another email can meet the
+    // email limit: any other reply here would say that the email is not registered.
+    if (
+      code === 'user_already_exists' ||
+      code === 'email_exists' ||
+      code === 'over_email_send_rate_limit'
+    ) {
       replySignupReceived()
       return
     }
+    // errorHandler answers 503.
+    // shortcut: while Supabase cannot send email (SMTP down) or the database is down, a new email
+    // gets an error and a registered one does not. Accepted on purpose: the same "received" would
+    // tell real people that a broken signup worked.
+    if (isSupabaseUnavailable(signedUp.cause)) throw signedUp.cause
     // Don't expose the original error to the client. This is a security risk.
     throw HttpErrors.Unauthorized('Unable to sign up')
   }
@@ -79,7 +94,7 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
     // session only for a new user that needs no email confirmation: with confirmation on, a repeat
     // signup returns the existing user and no session. A conflict on accounts_pkey means the user's
     // own row exists, so the user is not new. Any other conflict is another row's email: the new
-    // user is deleted, or a retry would answer 200 for a user who has no account.
+    // user is deleted, or they could sign in with no account.
     // shortcut: a stale accounts row with this email and no Supabase user still blocks signup,
     // fix when account deletion is built.
     if (session && violated !== 'accounts_pkey') {
@@ -93,9 +108,19 @@ export const signUp = asyncHandler(async (req: Request, res: Response): Promise<
         )
       }
     }
-    // A repeat signup of a user who has not confirmed yet: this user's own row exists. Any other
-    // conflict (a row made by a seed for this email) leaves a user who cannot sign in.
+    // A repeat signup of a user who has not confirmed yet: this user's own row exists.
     if (violated === 'accounts_pkey') {
+      replySignupReceived()
+      return
+    }
+    // Another row has this email (a seed, or a user deleted in Supabase). An error reply would
+    // say that the email is known here, so reply as usual and report it: this person cannot sign in.
+    if (violated === 'accounts_email_lower_unique') {
+      logger.error(
+        { err, userId: user.id },
+        'Signup met an accounts row that already has its email'
+      )
+      Sentry.captureException(err)
       replySignupReceived()
       return
     }
@@ -116,17 +141,10 @@ export const signInWithPassword = asyncHandler(
       })
 
       if (error) {
+        if (isSupabaseUnavailable(error)) throw error
         // Don't expose the original error to the client. This is a security risk.
-        logger.error({ error }, 'Unable to signInWithPassword')
-        // Supabase could not be reached: the client should retry, not ask for the password again.
-        // Sent here, not thrown: errorHandler reports a thrown 5xx to Sentry.
-        const response = apiResponse.error(
-          isAuthRetryableFetchError(error)
-            ? HttpErrors.ServiceUnavailable()
-            : HttpErrors.Unauthorized('Unable to sign in')
-        )
-        res.status(response.code).send(response)
-        return
+        logger.warn({ err: error }, 'Unable to signInWithPassword')
+        throw HttpErrors.Unauthorized('Unable to sign in')
       }
 
       // Never send the raw Supabase result: only the fields a client needs.
@@ -158,17 +176,10 @@ export const refreshSession = asyncHandler(async (req: Request, res: Response): 
   })
 
   if (error || !data.session || !data.user) {
+    if (isSupabaseUnavailable(error)) throw error
     // The Supabase error names the cause; the client gets one generic reply.
-    logger.warn({ error }, 'Unable to refresh session')
-    // Supabase could not be reached: the client should retry, not sign in again.
-    // Sent here, not thrown: errorHandler reports a thrown 5xx to Sentry.
-    const response = apiResponse.error(
-      isAuthRetryableFetchError(error)
-        ? HttpErrors.ServiceUnavailable()
-        : HttpErrors.Unauthorized('Unable to refresh session')
-    )
-    res.status(response.code).send(response)
-    return
+    logger.warn({ err: error }, 'Unable to refresh session')
+    throw HttpErrors.Unauthorized('Unable to refresh session')
   }
 
   const response = apiResponse.success<z.infer<typeof AuthTokenDataSchema>>(

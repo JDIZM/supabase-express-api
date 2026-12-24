@@ -29,46 +29,59 @@ const session = (accountId: string) => ({
 })
 
 vi.mock('@/services/supabase.ts', async () => {
-  const { AuthRetryableFetchError } = await import('@supabase/supabase-js')
+  const { AuthApiError, AuthRetryableFetchError } = await import('@supabase/supabase-js')
   // The error Supabase returns when it cannot be reached.
   const unreachable = {
     data: { user: null, session: null },
     error: new AuthRetryableFetchError('fetch failed', 0),
   }
+  // The error Supabase returns when this server has sent it too many requests.
+  const busy = {
+    data: { user: null, session: null },
+    error: new AuthApiError('Request rate limit reached', 429, 'over_request_rate_limit'),
+  }
+  // SUPABASE_DOWN and SUPABASE_BUSY, sent as a password or a token, act as those two failures.
+  const failures: Record<string, typeof unreachable | typeof busy> = {
+    [SUPABASE_DOWN]: unreachable,
+    [SUPABASE_BUSY]: busy,
+  }
   return {
     supabase: {
       auth: {
         // The rejected token also returns claims, so a verifier that ignores the error lets it in.
-        getClaims: async (token: string) => ({
-          data: { claims: { sub: token.split(':')[0], email: token.split(':')[1] } },
-          error: token === REJECTED_TOKEN ? new Error('invalid JWT') : null,
-        }),
+        getClaims: async (token: string) =>
+          failures[token] ?? {
+            data: { claims: { sub: token.split(':')[0], email: token.split(':')[1] } },
+            error:
+              token === REJECTED_TOKEN ? new AuthApiError('invalid JWT', 403, 'bad_jwt') : null,
+          },
       },
     },
     // /login, /refresh and /signup reach these. Nothing reaches the network.
     createAuthClient: () => ({
       auth: {
-        // CORRECT_PASSWORD signs in; the email's local part is the account id. SUPABASE_DOWN acts as
-        // an outage.
+        // CORRECT_PASSWORD signs in; the email's local part is the account id.
         signInWithPassword: async ({ email, password }: { email: string; password: string }) =>
-          password === SUPABASE_DOWN
-            ? unreachable
-            : password === CORRECT_PASSWORD
-              ? session(email.split('@')[0]!)
-              : {
-                  data: { user: null, session: null },
-                  error: new Error('Invalid login credentials'),
-                },
+          failures[password] ??
+          (password === CORRECT_PASSWORD
+            ? session(email.split('@')[0]!)
+            : {
+                data: { user: null, session: null },
+                error: new AuthApiError('Invalid login credentials', 400, 'invalid_credentials'),
+              }),
         // A token "refresh:<account id>" refreshes; any other carries Supabase's error text.
         refreshSession: async ({ refresh_token }: { refresh_token: string }) =>
-          refresh_token === SUPABASE_DOWN
-            ? unreachable
-            : refresh_token.startsWith('refresh:')
-              ? session(refresh_token.slice('refresh:'.length))
-              : {
-                  data: { user: null, session: null },
-                  error: new Error('Invalid Refresh Token: Refresh Token Not Found'),
-                },
+          failures[refresh_token] ??
+          (refresh_token.startsWith('refresh:')
+            ? session(refresh_token.slice('refresh:'.length))
+            : {
+                data: { user: null, session: null },
+                error: new AuthApiError(
+                  'Invalid Refresh Token: Refresh Token Not Found',
+                  400,
+                  'refresh_token_not_found'
+                ),
+              }),
         // A test sets the reply with supabaseStub.signUp.mockResolvedValueOnce(...).
         signUp: (args: unknown) => supabaseStub.signUp(args),
       },
@@ -126,6 +139,7 @@ const supabaseUsers = new Map<string, string>()
 export const REJECTED_TOKEN = 'rejected-token'
 export const CORRECT_PASSWORD = 'correct-password'
 export const SUPABASE_DOWN = 'supabase-down'
+export const SUPABASE_BUSY = 'supabase-busy'
 
 type App = (typeof import('@/app.ts'))['app']
 type Db = (typeof import('@/services/db/drizzle.ts'))['db']

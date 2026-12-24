@@ -2,6 +2,8 @@ import * as Sentry from '@sentry/node'
 import type { NextFunction, Request, Response } from 'express'
 import { ErrorCode, HttpError, HttpErrors, type HttpStatusCode } from '@/helpers/Http.ts'
 import { logger } from '@/helpers/logger.ts'
+import { isInvalidText } from '@/helpers/pgErrors.ts'
+import { isSupabaseUnavailable } from '@/helpers/supabaseErrors.ts'
 
 // Global error handling middleware.
 export const errorHandler = (
@@ -19,6 +21,10 @@ export const errorHandler = (
   let httpError: HttpError
   if (err instanceof HttpError) {
     httpError = err
+  } else if (isSupabaseUnavailable(err)) {
+    httpError = HttpErrors.ServiceUnavailable()
+  } else if (isInvalidText(err)) {
+    httpError = HttpErrors.ValidationFailed('Invalid request')
   } else if (isClientMistake && status !== undefined && status >= 400 && status < 500) {
     httpError = new HttpError(status as HttpStatusCode, 'Invalid request', ErrorCode.INVALID_INPUT)
   } else {
@@ -29,7 +35,8 @@ export const errorHandler = (
   if (httpError.code >= 500) {
     // pino-http logs this error once, with the request id, when the response ends.
     res.err = err
-    Sentry.captureException(err)
+    // Supabase down or busy is not a fault here: logged, but not reported.
+    if (!isSupabaseUnavailable(err)) Sentry.captureException(err)
     res.status(httpError.code).send(httpError.toResponse())
     return
   }

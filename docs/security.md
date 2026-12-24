@@ -11,7 +11,11 @@ curl http://localhost:4000/me -H "Authorization: Bearer <access-token>"
 Before the access token expires, send the refresh token to `POST /refresh` as `{ "refreshToken": "..." }`. The reply has the same shape as login. Supabase changes the refresh token each time, so keep the new one.
 
 - A 401 means that Supabase did not accept the refresh token. Sign in again.
-- A 503 means that the API could not reach Supabase. Try again later.
+- A 503 means that the API could not reach Supabase, or Supabase refused it for too many requests. Try again later with the same token. Do not sign the person out.
+
+Login, signup and every signed-in route answer 503 for the same reasons. Supabase limits sign-ins and refreshes for each client address, and all of them come from this server's address, so a busy app needs [IP address forwarding](https://supabase.com/docs/guides/auth/rate-limits/ip-forwarding). This API does not do this yet: it needs a code change and a secret key.
+
+Signup has one exception. When Supabase will not send another email yet, it answers "Signup received", so that the reply does not show if an email is registered. A new person then gets no email and must sign up again later. The log has a warning.
 
 Login and refresh do not look at the account status. Every signed-in route does, so a suspended account can get a token but cannot use it.
 
@@ -21,6 +25,15 @@ Login and refresh do not look at the account status. Every signed-in route does,
 
 - If your Supabase project signs tokens with an asymmetric key (a private key signs, a public key checks), the API checks the token itself. It gets the public key from Supabase.
 - If your project uses the older shared secret (HS256), Supabase checks each token. This works, but it is slower because each check is a network call.
+
+## What signup and login hide
+
+`POST /signup` answers "Signup received" for a new email and for a registered one. `POST /login` answers the same 401 for a wrong password and for an unknown email. This has limits:
+
+- Email confirmation must be on in Supabase. Without it, anyone can sign up with a password they choose and then log in with it. The login works only if the email was new.
+- If your app uses the publishable key in a browser, anyone can call Supabase's signup directly, without this API. Supabase's reply is different for a new and a registered email. Keep the key on your server if this matters.
+- Login timing is not hidden. A wrong password can take longer for a registered email than for an unknown one. Signup timing is not hidden either.
+- While Supabase cannot send email, or its built-in email service refuses the address, or the database is down, a new email gets an error and a registered one does not.
 
 ## Roles
 
@@ -78,6 +91,8 @@ Each limit counts requests from one client address. All of them are in [`src/mid
 | `POST /login` and `POST /refresh` together | 60 | Every request |
 | `/admin/*` | 20 | Failed requests |
 
+For login, refresh and `/admin/*`, a 5xx reply such as 503 is not a failed request, so an outage does not use up the limit. Signup counts every request, so 5 signup tries during an outage also use up its limit. This is accepted.
+
 You can change only the first one, with `RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW_MINUTES`.
 
 If the app is behind a proxy, set `TRUST_PROXY`. Without it, all clients share one address.
@@ -126,3 +141,5 @@ A SuperAdmin reads the log with `GET /admin/audit-logs`. The API only adds rows,
 The logger replaces passwords, tokens, cookies, `Authorization` headers, the database password and the Supabase secret key with `[REDACTED]`. It finds them by field name, so it does not hide a secret inside a text message. The list of names is in [`src/helpers/logger.ts`](../src/helpers/logger.ts).
 
 Error replies do not show internal details. An unexpected error answers a plain 500, and the cause goes to the log and to Sentry.
+
+The error text of a failed query can include the values it was sent, such as a name or an email, and that text goes to the log and to Sentry.

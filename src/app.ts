@@ -33,25 +33,28 @@ app.use(
 app.use(
   pinoHttp({
     logger: logger,
-    // Logs every request. A 500 is logged here once, at error, with errorHandler's error.
+    // Logs every request. A 5xx is logged here once, at error, with errorHandler's error.
     autoLogging: true,
     customLogLevel: (_req, res, err) => (err || res.statusCode >= 500 ? 'error' : 'info'),
     genReqId: (req) => req.headers['x-request-id'] || randomUUID(),
     customProps: (req: Request, _res) => ({
       accountId: req.accountId,
-      workspaceId: req.headers['x-workspace-id'],
+      // Set by isAuthorized: the workspace the request was checked against. On a route with no
+      // workspace in the path, it is the x-workspace-id header, unchecked.
+      workspaceId: req.workspaceId || undefined,
     }),
   })
 )
+
+// Apply CORS middleware to all routes before defining them. It also answers pre-flight requests.
+// Before the body parsers, so their refusals carry the CORS headers too.
+app.use(cors(corsOptions))
 
 // parse application/x-www-form-urlencoded
 app.use(express.urlencoded({ extended: true }))
 
 // parse application/json
 app.use(express.json())
-
-// Apply CORS middleware to all routes before defining them. It also answers pre-flight requests.
-app.use(cors(corsOptions))
 
 // Before the rate limiter: health checks must not be refused or use up a caller's quota.
 app.get('/health', (_req: Request, res: Response) => {

@@ -125,7 +125,7 @@ describe('the OpenAPI document lists the routes the app serves', () => {
       // rate limit.
       const need = needs.get(route)
       const needed = route === 'GET /health' ? [] : ['429']
-      if (need?.signIn) needed.push('401', '403')
+      if (need?.signIn) needed.push('401', '403', '503')
       if (need?.badRequest) needed.push('400')
 
       return [
@@ -230,9 +230,12 @@ describe('a reply matches the schema the spec registers for it', () => {
       'POST /signup',
       500,
       () => {
-        // The email already has an accounts row, so the insert fails.
-        supabaseCreatesUser()
-        return signUp(inviteeEmail)
+        // A user id that is not a uuid, so the insert fails.
+        supabaseStub.signUp.mockResolvedValueOnce({
+          data: { user: { id: 'not-a-uuid', identities: [{}] }, session: null },
+          error: null,
+        })
+        return signUp('broken@example.com')
       },
     ],
     ['GET /me', 200, () => get('/me', () => owner)],

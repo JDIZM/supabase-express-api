@@ -48,24 +48,19 @@ export const isAuthenticated = async (
     throw HttpErrors.Unauthorized('A token is required')
   }
 
-  try {
-    const verifiedToken = await verifyToken(token)
+  const verifiedToken = await verifyToken(token)
 
-    if (!verifiedToken) {
-      throw new Error('Invalid token')
-    }
-
-    const { sub, email } = verifiedToken
-
-    logger.debug({ msg: `Verified user token for accountId: ${sub}` })
-
-    // Attach user and workspace to request and verify permissions in isAuthorized middleware or to be used within route handlers.
-    req.accountId = sub
-    req.email = email
-    req.workspaceId = (req.headers['x-workspace-id'] as string) ?? ''
-
-    return next()
-  } catch {
+  if (!verifiedToken) {
     throw HttpErrors.InvalidToken()
   }
+
+  const { sub, email } = verifiedToken
+
+  logger.debug({ msg: `Verified user token for accountId: ${sub}` })
+
+  // Attach the user to the request: isAuthorized checks permissions and sets the workspace.
+  req.accountId = sub
+  req.email = email
+
+  return next()
 }

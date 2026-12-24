@@ -13,9 +13,13 @@ extendZodWithOpenApi(z)
 
 export const uuidSchema = z.uuid()
 
+// Postgres text cannot hold a NUL. Refused here: at signup, a failed insert would show that the
+// email is new, because a registered email never reaches the insert.
+const noNul = (value: string) => !value.includes('\0')
+
 // A name of only spaces would show as blank, so it is trimmed and must still have a character.
 // Account names use it too: a profile with no name of its own takes the account's.
-const nameSchema = z.string().trim().min(1)
+const nameSchema = z.string().trim().min(1).refine(noNul)
 
 // Authentication
 export const LoginRequestSchema = z
@@ -36,7 +40,7 @@ export const SignupRequestSchema = z
     email: z.email().describe('User email address'),
     password: z.string().min(6).describe('User password'),
     fullName: nameSchema.describe('User full name'),
-    phone: z.string().max(256).optional().describe('User phone number'),
+    phone: z.string().max(256).refine(noNul).optional().describe('User phone number'),
   })
   .openapi('SignupRequest')
 
