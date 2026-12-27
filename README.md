@@ -4,6 +4,8 @@
 
 A template for a multi-tenant API: one app that serves many separate workspaces. It uses Node.js, Express and TypeScript. Supabase signs people in, and the data is in Postgres through [Drizzle ORM](https://orm.drizzle.team/).
 
+This template began as the workspace API for a CRM. You can use it without the CRM.
+
 This project is independent. It is not affiliated with Supabase.
 
 For a short tour, see the slide deck: [PDF](docs/deck/supabase-express-api.pdf), or [HTML](docs/deck/supabase-express-api.html) to open on your machine.
@@ -17,6 +19,16 @@ What you get:
 - Rate limits for each client address
 - OpenAPI docs in the browser at `/docs` (not in production)
 - Tests that run the real app on a real Postgres
+
+## Hosting costs
+
+You can [run Supabase locally](docs/database.md#local-supabase) without paying for hosting.
+
+For a small hosted demo, budget **US$5 a month** at December 2026 list prices. This assumes one [DigitalOcean App Platform](https://docs.digitalocean.com/products/app-platform/details/pricing/) shared 512 MiB container and [Supabase Free](https://supabase.com/pricing) for both Postgres and sign-in. The free static site plan cannot run Express.
+
+Free Supabase projects pause after a week of inactivity. For an always-on service, budget for a paid database plan. Check your traffic, container memory and email needs separately. The estimate excludes extra bandwidth, a larger container and paid SMTP.
+
+See [Deployment](docs/deployment.md) for the Docker image, production settings and migration order.
 
 ## Quick start
 
