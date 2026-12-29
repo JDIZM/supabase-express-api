@@ -73,7 +73,7 @@ You need:
    pnpm migrate
    ```
 
-   If `pnpm migrate` fails with exit code 1, Postgres is not ready. Wait and run it again.
+   If `pnpm migrate` fails with exit code 1, Postgres is probably not ready. Wait and run it again. If it fails again, look at the database values in `.env`.
 
 6. Add the sample data.
 
