@@ -4,6 +4,10 @@
 
 A template for a multi-tenant API: one app that serves many separate workspaces. It uses Node.js, Express and TypeScript. Supabase signs people in, and the data is in Postgres through [Drizzle ORM](https://orm.drizzle.team/).
 
+It is for developers who start a product with teams or customer accounts, and who do not want to write sign-in, roles and invitations again.
+
+**Status:** public and maintained. The [releases](https://github.com/JDIZM/supabase-express-api/releases) list each version, and [Upgrading](docs/upgrading.md) lists the breaking changes.
+
 This template began as the workspace API for a CRM. You can use it without the CRM.
 
 This project is independent. It is not affiliated with Supabase.
@@ -63,13 +67,13 @@ You need:
    docker compose up -d db
    ```
 
-5. Wait a few seconds for Postgres to start. Then create the tables.
+5. Wait about 10 seconds, because a new Postgres is not ready at once. Then create the tables.
 
    ```bash
    pnpm migrate
    ```
 
-   If `pnpm migrate` fails with exit code 1, run it again.
+   If `pnpm migrate` fails with exit code 1, Postgres is probably not ready. Wait and run it again. If it fails again, look at the database values in `.env`.
 
 6. Add the sample data.
 
